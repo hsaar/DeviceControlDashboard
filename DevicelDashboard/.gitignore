@@ -1,4 +1,8 @@
 HELP.md
+
+### 프론트 빌드 결과 (frontend에서 자동 생성) ###
+/src/main/resources/static/
+
 target/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
