@@ -15,8 +15,26 @@
 // 1. 본인 Windows PC IP로 수정하세요 (Wi-Fi 정보는 secrets.h)
 #define BROKER_URI          "mqtt://192.168.0.18:1883"
 
-#define TOPIC_BRIDGE_STATUS "pc/group1/bridge/status"
+// 2. 보드 번호 (DB의 group_no). 보드마다 이 숫자 하나만 바꾸세요.
+#define GROUP_NO            1
+
+// 3. 이 보드에 연결한 PC 수. 바꾸면 아래 pcs 표의 줄 수도 맞추세요.
 #define PC_COUNT            2
+
+#define SENSE_SAMPLE_MS     20      // 감지 핀을 읽는 간격
+#define SENSE_STABLE_COUNT  5       // 같은 값이 연속 5번(100ms) 나와야 상태 변화로 인정
+#define COOLDOWN_MS         3000    // 상태가 안 바뀌었을 때 버튼을 다시 누르기까지의 대기
+
+// 토픽과 client_id는 GROUP_NO로 자동 생성됩니다.
+#define STR_(x)             #x
+#define STR(x)              STR_(x)
+#define TOPIC_GROUP         "pc/group" STR(GROUP_NO)
+#define TOPIC_BRIDGE_STATUS TOPIC_GROUP "/bridge/status"
+#define MQTT_CLIENT_ID      "esp32_group_" STR(GROUP_NO)
+#define PC_CHANNEL(pc_no, ctrl, sense) \
+    { .id = pc_no, .ctrl_gpio = ctrl, .sense_gpio = sense, \
+      .topic_cmd = TOPIC_GROUP "/pc" #pc_no "/cmd", \
+      .topic_status = TOPIC_GROUP "/pc" #pc_no "/status" }
 
 typedef struct {
     int id;
@@ -24,8 +42,12 @@ typedef struct {
     gpio_num_t sense_gpio;
     const char *topic_cmd;
     const char *topic_status;
-    int last_state;
+    volatile int last_state;        // 안정화된 전원 상태 (1=ON, 0=OFF)
+    int change_count;               // last_state와 다른 값이 연속으로 나온 횟수
     volatile bool is_pulsing;
+    bool has_pulsed;
+    int state_at_pulse;             // 마지막으로 버튼을 누를 때의 상태
+    volatile TickType_t pulse_end;  // 마지막 펄스가 끝난 시각
 } pc_channel_t;
 
 typedef struct {
@@ -34,15 +56,16 @@ typedef struct {
 } pulse_args_t;
 
 static pc_channel_t pcs[PC_COUNT] = {
-    { 1, GPIO_NUM_26, GPIO_NUM_27, "pc/group1/pc1/cmd", "pc/group1/pc1/status", -1, false },
-    { 2, GPIO_NUM_33, GPIO_NUM_25, "pc/group1/pc2/cmd", "pc/group1/pc2/status", -1, false },
+    //         pc_no, 제어 핀,   감지 핀
+    PC_CHANNEL(1, GPIO_NUM_26, GPIO_NUM_27),
+    PC_CHANNEL(2, GPIO_NUM_33, GPIO_NUM_25),
 };
 
 static const char *TAG = "MQTT_MULTI_PC";
 static esp_mqtt_client_handle_t mqtt_client = NULL;
 static bool mqtt_connected = false;
 
-static int get_pc_power_state(int idx)
+static int read_sense_pin(int idx)
 {
     return (gpio_get_level(pcs[idx].sense_gpio) == 0) ? 1 : 0;
 }
@@ -59,15 +82,22 @@ static void power_pulse_task(void *pvParameters)
     gpio_set_level(pcs[idx].ctrl_gpio, 0);
 
     ESP_LOGI(TAG, "[PC #%d] Power Pulse Finished", pcs[idx].id);
+    pcs[idx].pulse_end = xTaskGetTickCount();
     pcs[idx].is_pulsing = false;
     free(args);
     vTaskDelete(NULL);
 }
 
-static void trigger_power_pulse(int idx, int duration_ms)
+static void trigger_power_pulse(int idx, int duration_ms, bool is_force)
 {
     if (pcs[idx].is_pulsing) {
         ESP_LOGW(TAG, "[PC #%d] Pulse already running. Ignored.", pcs[idx].id);
+        return;
+    }
+    // 방금 눌렀는데 상태가 아직 그대로면 다시 누르지 않는다. 강제 종료는 기다리지 않는다.
+    if (!is_force && pcs[idx].has_pulsed && pcs[idx].last_state == pcs[idx].state_at_pulse &&
+        xTaskGetTickCount() - pcs[idx].pulse_end < pdMS_TO_TICKS(COOLDOWN_MS)) {
+        ESP_LOGW(TAG, "[PC #%d] Cooldown: waiting for state change. Ignored.", pcs[idx].id);
         return;
     }
     pcs[idx].is_pulsing = true;
@@ -78,6 +108,8 @@ static void trigger_power_pulse(int idx, int duration_ms)
     }
     args->pc_idx = idx;
     args->duration_ms = duration_ms;
+    pcs[idx].state_at_pulse = pcs[idx].last_state;
+    pcs[idx].has_pulsed = true;
     xTaskCreate(power_pulse_task, "pwr_pulse", 2048, args, 5, NULL);
 }
 
@@ -93,9 +125,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         esp_mqtt_client_publish(mqtt_client, TOPIC_BRIDGE_STATUS, "ONLINE", 0, 1, 1);
 
         for (int i = 0; i < PC_COUNT; i++) {
-            int state = get_pc_power_state(i);
-            pcs[i].last_state = state;
-            esp_mqtt_client_publish(mqtt_client, pcs[i].topic_status, state ? "ON" : "OFF", 0, 1, 1);
+            esp_mqtt_client_publish(mqtt_client, pcs[i].topic_status, pcs[i].last_state ? "ON" : "OFF", 0, 1, 1);
             esp_mqtt_client_subscribe(mqtt_client, pcs[i].topic_cmd, 1);
             ESP_LOGI(TAG, "Subscribed to %s", pcs[i].topic_cmd);
         }
@@ -113,15 +143,15 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         for (int i = 0; i < PC_COUNT; i++) {
             size_t tlen = strlen(pcs[i].topic_cmd);
             if (event->topic_len == tlen && strncmp(event->topic, pcs[i].topic_cmd, tlen) == 0) {
-                int current_on = get_pc_power_state(i);
+                int current_on = pcs[i].last_state;
                 if (event->data_len == 9 && strncmp(event->data, "FORCE_OFF", 9) == 0) {
-                    if (current_on) trigger_power_pulse(i, 5000);
+                    if (current_on) trigger_power_pulse(i, 5000, true);
                     else ESP_LOGW(TAG, "[PC #%d] Interlock: Already OFF", pcs[i].id);
                 } else if (event->data_len == 2 && strncmp(event->data, "ON", 2) == 0) {
-                    if (!current_on) trigger_power_pulse(i, 500);
+                    if (!current_on) trigger_power_pulse(i, 500, false);
                     else ESP_LOGW(TAG, "[PC #%d] Interlock: Already ON", pcs[i].id);
                 } else if (event->data_len == 3 && strncmp(event->data, "OFF", 3) == 0) {
-                    if (current_on) trigger_power_pulse(i, 500);
+                    if (current_on) trigger_power_pulse(i, 500, false);
                     else ESP_LOGW(TAG, "[PC #%d] Interlock: Already OFF", pcs[i].id);
                 } else {
                     ESP_LOGW(TAG, "[PC #%d] Unknown payload!", pcs[i].id);
@@ -144,7 +174,7 @@ static void mqtt_app_start(void)
 {
     esp_mqtt_client_config_t mqtt_cfg = {
         .broker.address.uri = BROKER_URI,
-        .credentials.client_id = "esp32_group_1",
+        .credentials.client_id = MQTT_CLIENT_ID,
         .session.last_will = {
             .topic = TOPIC_BRIDGE_STATUS,
             .msg = "OFFLINE",
@@ -162,17 +192,20 @@ static void pc_state_monitor_task(void *pvParameters)
 {
     while (1) {
         for (int i = 0; i < PC_COUNT; i++) {
-            int current_state = get_pc_power_state(i);
-            if (current_state != pcs[i].last_state) {
+            int current_state = read_sense_pin(i);
+            if (current_state == pcs[i].last_state) {
+                pcs[i].change_count = 0;
+            } else if (++pcs[i].change_count >= SENSE_STABLE_COUNT) {
+                pcs[i].change_count = 0;
+                pcs[i].last_state = current_state;
                 const char *state_str = current_state ? "ON" : "OFF";
                 ESP_LOGI(TAG, "[PC #%d] State Changed: %s", pcs[i].id, state_str);
                 if (mqtt_connected) {
                     esp_mqtt_client_publish(mqtt_client, pcs[i].topic_status, state_str, 0, 1, 1);
                 }
-                pcs[i].last_state = current_state;
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(200));
+        vTaskDelay(pdMS_TO_TICKS(SENSE_SAMPLE_MS));
     }
 }
 
@@ -226,6 +259,12 @@ void app_main(void)
         gpio_reset_pin(pcs[i].sense_gpio);
         gpio_set_direction(pcs[i].sense_gpio, GPIO_MODE_INPUT);
         gpio_set_pull_mode(pcs[i].sense_gpio, GPIO_PULLUP_ONLY);
+    }
+
+    // 풀업이 안정된 뒤 시작 상태를 읽는다.
+    vTaskDelay(pdMS_TO_TICKS(50));
+    for (int i = 0; i < PC_COUNT; i++) {
+        pcs[i].last_state = read_sense_pin(i);
     }
 
     xTaskCreate(pc_state_monitor_task, "pc_state_mon", 2048, NULL, 5, NULL);
