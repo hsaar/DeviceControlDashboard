@@ -1,0 +1,12 @@
+# Claude Code
+CLAUDE.md
+.claude/
+
+# 비밀번호가 들어 있는 파일
+secrets.h
+application-secret.yaml
+
+# 자동으로 생기는 파일
+node_modules/
+dist/
+spring_pc_control_server-*/
