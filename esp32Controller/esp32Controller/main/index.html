@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PC 20대 원격 전원 관제 대시보드</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --surface: #181b22;
+      --surface-2: #20242d;
+      --border: #2a2f3a;
+      --text: #e6e9ef;
+      --muted: #8b94a5;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+      --slate: #475569;
+      --blue: #3b82f6;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+
+    .container { max-width: 1280px; margin: 0 auto; }
+
+    /* 상단 헤더 */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .title-wrap h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    .title-wrap p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+
+    .broker-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+    }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+    /* 요약 카드 */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .stat-label { font-size: 12px; color: var(--muted); }
+    .stat-value { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .stat-value.green { color: var(--green); }
+    .stat-value.red { color: var(--red); }
+    .stat-value.blue { color: var(--blue); }
+
+    /* 그룹 필터 탭 */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--blue);
+      color: #fff;
+      border-color: var(--blue);
+    }
+
+    /* 그룹 섹션 */
+    .group-section { margin-bottom: 22px; }
+    .group-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .group-title { font-size: 15px; font-weight: 700; }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .badge.online { background: var(--green-bg); color: var(--green); }
+    .badge.offline { background: var(--red-bg); color: var(--red); }
+
+    /* PC 카드 그리드 */
+    .pc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 12px;
+    }
+    .pc-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      transition: border-color 0.15s;
+    }
+    .pc-card.is-on { border-color: rgba(34, 197, 94, 0.45); }
+    .pc-card.is-disabled { opacity: 0.65; }
+
+    .pc-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .pc-name { font-size: 15px; font-weight: 700; }
+    .pc-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .state-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .state-pill.on { background: var(--green-bg); color: var(--green); }
+    .state-pill.off { background: var(--surface-2); color: var(--muted); }
+    .state-pill.unknown { background: rgba(245, 158, 11, 0.14); color: var(--amber); }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    button.ctrl {
+      border: none;
+      border-radius: 7px;
+      padding: 9px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      transition: opacity 0.15s;
+    }
+    button.ctrl:hover:not(:disabled) { opacity: 0.88; }
+    button.ctrl:disabled { opacity: 0.3; cursor: not-allowed; }
+    .btn-on { background: #16a34a; }
+    .btn-off { background: var(--slate); }
+    .btn-force { background: #dc2626; width: 100%; }
+
+    /* 하단 로그 패널 */
+    .log-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-top: 10px;
+    }
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .log-header span { font-size: 13px; font-weight: 700; }
+    .log-clear {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    #logBox {
+      height: 150px;
+      overflow-y: auto;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 10px;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+    .log-tx { color: #60a5fa; }
+    .log-rx { color: #4ade80; }
+    .log-warn { color: #fbbf24; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div class="title-wrap">
+        <h1>PC 20대 원격 전원 관제 대시보드</h1>
+        <p>ESP32 (5 Groups × 4 PCs) · Mosquitto MQTT over WebSocket</p>
+      </div>
+      <div class="broker-status">
+        <span id="brokerDot" class="dot"></span>
+        <span id="brokerText">브로커 연결 중...</span>
+      </div>
+    </div>
+
+    <!-- 요약 영역 -->
+    <div class="summary-grid">
+      <div class="stat-card">
+        <div class="stat-label">전체 PC</div>
+        <div class="stat-value">20</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">작동 중 (ON)</div>
+        <div id="statOn" class="stat-value green">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">꺼짐 (OFF)</div>
+        <div id="statOff" class="stat-value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">온라인 ESP32 그룹</div>
+        <div id="statGroups" class="stat-value blue">0 / 5</div>
+      </div>
+    </div>
+
+    <!-- 그룹 탭 -->
+    <div class="tabs" id="groupTabs"></div>
+
+    <!-- PC 그룹별 카드 영역 -->
+    <div id="groupsContainer"></div>
+
+    <!-- 실시간 로그 -->
+    <div class="log-panel">
+      <div class="log-header">
+        <span>실시간 MQTT 통신 로그</span>
+        <button class="log-clear" onclick="clearLogs()">로그 지우기</button>
+      </div>
+      <div id="logBox"></div>
+    </div>
+  </div>
+
+  <script>
+    // 로컬 PC에서 열 때는 127.0.0.1, 다른 기기에서 열 때는 192.168.0.18
+    const BROKER_WS_URL = 'ws://127.0.0.1:9001';
+    const GROUP_COUNT = 5;
+    const PCS_PER_GROUP = 4;
+
+    let selectedGroup = 'ALL';
+
+    // 상태 저장소
+    const bridgeStatus = {}; // { 1: 'ONLINE' | 'OFFLINE' }
+    const pcStatus = {};     // { '1-1': 'ON' | 'OFF' | 'UNKNOWN' }
+
+    for (let g = 1; g <= GROUP_COUNT; g++) {
+      bridgeStatus[g] = 'OFFLINE';
+      for (let p = 1; p <= PCS_PER_GROUP; p++) {
+        pcStatus[`${g}-${p}`] = 'UNKNOWN';
+      }
+    }
+
+    function addLog(msg, cls = '') {
+      const box = document.getElementById('logBox');
+      const time = new Date().toLocaleTimeString('ko-KR', { hour12: false });
+      const line = document.createElement('div');
+      if (cls) line.className = cls;
+      line.textContent = `[${time}] ${msg}`;
+      box.prepend(line);
+      if (box.children.length > 100) box.lastChild.remove();
+    }
+
+    function clearLogs() {
+      document.getElementById('logBox').innerHTML = '';
+    }
+
+    function renderTabs() {
+      const tabs = document.getElementById('groupTabs');
+      tabs.innerHTML = '';
+
+      const allBtn = document.createElement('button');
+      allBtn.className = `tab-btn ${selectedGroup === 'ALL' ? 'active' : ''}`;
+      allBtn.textContent = '전체 (20대)';
+      allBtn.onclick = () => { selectedGroup = 'ALL'; renderTabs(); renderGroups(); };
+      tabs.appendChild(allBtn);
+
+      for (let g = 1; g <= GROUP_COUNT; g++) {
+        const btn = document.createElement('button');
+        btn.className = `tab-btn ${selectedGroup === g ? 'active' : ''}`;
+        btn.textContent = `Group ${g}`;
+        btn.onclick = () => { selectedGroup = g; renderTabs(); renderGroups(); };
+        tabs.appendChild(btn);
+      }
+    }
+
+    function renderGroups() {
+      const container = document.getElementById('groupsContainer');
+      container.innerHTML = '';
+
+      let onCount = 0;
+      let offCount = 0;
+      let onlineGroups = 0;
+
+      for (let g = 1; g <= GROUP_COUNT; g++) {
+        const isGroupOnline = bridgeStatus[g] === 'ONLINE';
+        if (isGroupOnline) onlineGroups++;
+
+        for (let p = 1; p <= PCS_PER_GROUP; p++) {
+          const st = pcStatus[`${g}-${p}`];
+          if (st === 'ON') onCount++;
+          else if (st === 'OFF') offCount++;
+        }
+
+        if (selectedGroup !== 'ALL' && selectedGroup !== g) continue;
+
+        const section = document.createElement('div');
+        section.className = 'group-section';
+
+        section.innerHTML = `
+          <div class="group-header">
+            <div class="group-title">Group ${g} (ESP32 #${g})</div>
+            <span class="badge ${isGroupOnline ? 'online' : 'offline'}">
+              ${isGroupOnline ? 'ESP32 ONLINE' : 'ESP32 OFFLINE'}
+            </span>
+          </div>
+          <div class="pc-grid" id="grid-g${g}"></div>
+        `;
+        container.appendChild(section);
+
+        const grid = section.querySelector(`#grid-g${g}`);
+        for (let p = 1; p <= PCS_PER_GROUP; p++) {
+          const st = pcStatus[`${g}-${p}`];
+          const isOn = st === 'ON';
+          const isOff = st === 'OFF';
+          const globalNo = (g - 1) * PCS_PER_GROUP + p;
+
+          const card = document.createElement('div');
+          card.className = `pc-card ${isOn ? 'is-on' : ''} ${!isGroupOnline ? 'is-disabled' : ''}`;
+          card.innerHTML = `
+            <div class="pc-top">
+              <div>
+                <div class="pc-name">PC #${String(globalNo).padStart(2, '0')}</div>
+                <div class="pc-sub">pc/group${g}/pc${p}</div>
+              </div>
+              <span class="state-pill ${isOn ? 'on' : isOff ? 'off' : 'unknown'}">
+                ${st}
+              </span>
+            </div>
+            <div class="btn-row">
+              <button class="ctrl btn-on" ${(!isGroupOnline || isOn) ? 'disabled' : ''} onclick="sendCmd(${g}, ${p}, 'ON')">
+                켜기 (0.5초)
+              </button>
+              <button class="ctrl btn-off" ${(!isGroupOnline || !isOn) ? 'disabled' : ''} onclick="sendCmd(${g}, ${p}, 'OFF')">
+                정상 종료
+              </button>
+            </div>
+            <button class="ctrl btn-force" ${(!isGroupOnline || !isOn) ? 'disabled' : ''} onclick="sendCmd(${g}, ${p}, 'FORCE_OFF')">
+              강제 종료 (5초 홀드)
+            </button>
+          `;
+          grid.appendChild(card);
+        }
+      }
+
+      document.getElementById('statOn').textContent = onCount;
+      document.getElementById('statOff').textContent = offCount;
+      document.getElementById('statGroups').textContent = `${onlineGroups} / ${GROUP_COUNT}`;
+    }
+
+    // MQTT 연결
+    const client = mqtt.connect(BROKER_WS_URL, {
+      clientId: 'web_dashboard_' + Math.random().toString(16).slice(2, 8),
+      reconnectPeriod: 3000
+    });
+
+    client.on('connect', () => {
+      document.getElementById('brokerDot').classList.add('ok');
+      document.getElementById('brokerText').textContent = '브로커 연결됨 (9001)';
+      addLog('Mosquitto WebSocket 연결 성공', 'log-rx');
+
+      client.subscribe(['pc/+/bridge/status', 'pc/+/+/status']);
+    });
+
+    client.on('offline', () => {
+      document.getElementById('brokerDot').classList.remove('ok');
+      document.getElementById('brokerText').textContent = '연결 끊김 (재연결 중...)';
+      addLog('브로커 연결 끊김', 'log-warn');
+    });
+
+    client.on('message', (topic, message) => {
+      const payload = message.toString();
+      addLog(`수신 [${topic}] → ${payload}`, 'log-rx');
+
+      // pc/group{g}/bridge/status
+      const bMatch = topic.match(/^pc\/group(\d+)\/bridge\/status$/);
+      if (bMatch) {
+        const g = parseInt(bMatch[1], 10);
+        if (g >= 1 && g <= GROUP_COUNT) {
+          bridgeStatus[g] = payload;
+          renderGroups();
+        }
+        return;
+      }
+
+      // pc/group{g}/pc{p}/status
+      const pMatch = topic.match(/^pc\/group(\d+)\/pc(\d+)\/status$/);
+      if (pMatch) {
+        const g = parseInt(pMatch[1], 10);
+        const p = parseInt(pMatch[2], 10);
+        if (g >= 1 && g <= GROUP_COUNT && p >= 1 && p <= PCS_PER_GROUP) {
+          pcStatus[`${g}-${p}`] = payload;
+          renderGroups();
+        }
+      }
+    });
+
+    function sendCmd(group, pc, cmd) {
+      const globalNo = (group - 1) * PCS_PER_GROUP + pc;
+      if (cmd === 'FORCE_OFF' && !confirm(`PC #${String(globalNo).padStart(2, '0')} (Group ${group}-PC ${pc})를 5초 강제 종료할까요?`)) {
+        return;
+      }
+      const topic = `pc/group${group}/pc${pc}/cmd`;
+      client.publish(topic, cmd, { qos: 1 });
+      addLog(`전송 [${topic}] → ${cmd}`, 'log-tx');
+    }
+
+    // 초기 렌더링
+    renderTabs();
+    renderGroups();
+  </script>
+</body>
+</html>
