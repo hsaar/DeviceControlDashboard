@@ -5,9 +5,12 @@ import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 
 interface DashboardProps {
   channels: ChannelData[];
+  offline: boolean;
 }
 
-export default function Dashboard({ channels }: DashboardProps) {
+export default function Dashboard({ channels, offline }: DashboardProps) {
+  const deviceCount = channels.reduce((sum, c) => sum + c.devices.length, 0);
+
   const getChannelStatus = (channel: ChannelData) => {
     const onDevices = channel.devices.filter(d => d.isOn).length;
     return { onDevices, totalDevices: channel.devices.length };
@@ -23,7 +26,8 @@ export default function Dashboard({ channels }: DashboardProps) {
                 ESP32 Device Controller
               </h1>
               <p className="text-gray-600">
-                10 Channels · 40 Devices · WiFi Connected
+                {channels.length} Channels · {deviceCount} Devices ·{' '}
+                {offline ? '서버 연결 끊김' : '서버 연결됨'}
               </p>
             </div>
             <Link
@@ -34,6 +38,12 @@ export default function Dashboard({ channels }: DashboardProps) {
             </Link>
           </div>
         </div>
+
+        {channels.length === 0 && (
+          <p className="text-gray-600">
+            등록된 PC가 없습니다. DB의 pcs 테이블에 PC를 등록하세요.
+          </p>
+        )}
 
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           {channels.map(channel => {
@@ -89,8 +99,8 @@ export default function Dashboard({ channels }: DashboardProps) {
                               device.isOn
                                 ? 'bg-green-500'
                                 : 'bg-gray-300'
-                            }`}
-                            title={`${device.name}: ${device.isOn ? 'ON' : 'OFF'}`}
+                            } ${device.pendingCmd ? 'animate-pulse' : ''}`}
+                            title={`${device.name}: ${device.status}`}
                           />
                         ))}
                       </div>

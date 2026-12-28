@@ -1,5 +1,6 @@
 import { useParams, useNavigate } from 'react-router';
 import { ChannelData, Device } from '../App';
+import { Pc, PcCommand } from '../api';
 import { ArrowLeft, Power, Clock, XCircle } from 'lucide-react';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
@@ -19,12 +20,14 @@ import {
 
 interface ChannelControlProps {
   channels: ChannelData[];
-  updateChannel: (channelId: number, updatedDevices: Device[]) => void;
+  offline: boolean;
+  send: (targets: Pc[], cmd: PcCommand) => void;
 }
 
 export default function ChannelControl({
   channels,
-  updateChannel,
+  offline,
+  send,
 }: ChannelControlProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -43,48 +46,17 @@ export default function ChannelControl({
 
   const devices = channel.devices;
 
-  const handleTogglePower = (deviceId: number) => {
-    const updated = devices.map(device =>
-      device.id === deviceId ? { ...device, isOn: !device.isOn } : device
-    );
-    updateChannel(channelId, updated);
-  };
-
-  const handleToggleAuto = (deviceId: number) => {
-    const updated = devices.map(device =>
-      device.id === deviceId
-        ? { ...device, autoMode: !device.autoMode }
-        : device
-    );
-    updateChannel(channelId, updated);
-  };
-
-  const handleForceStop = (deviceId: number) => {
-    const updated = devices.map(device =>
-      device.id === deviceId
-        ? { ...device, isOn: false, autoMode: false }
-        : device
-    );
-    updateChannel(channelId, updated);
-  };
-
-  const handleForceStopAll = () => {
-    const updated = devices.map(device => ({
-      ...device,
-      isOn: false,
-      autoMode: false,
-    }));
-    updateChannel(channelId, updated);
-  };
+  const canToggle = (device: Device) =>
+    !offline && !device.pendingCmd && device.status !== 'UNKNOWN';
+  const canForceStop = (device: Device) =>
+    !offline && device.pendingCmd !== 'FORCE_OFF' && device.status !== 'OFF';
 
   const allOn = devices.every(device => device.isOn);
   const allOff = devices.every(device => !device.isOn);
 
-  const handleToggleAllConfirm = () => {
-    const targetOn = !allOn;
-    const updated = devices.map(device => ({ ...device, isOn: targetOn }));
-    updateChannel(channelId, updated);
-  };
+  // All ON이면 꺼진 PC에만, All OFF면 켜진 PC에만 보낸다.
+  const toggleAllTargets = devices.filter(d => canToggle(d) && d.isOn === allOn);
+  const forceStopTargets = devices.filter(canForceStop);
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
@@ -106,7 +78,7 @@ export default function ChannelControl({
                   Channel {channelId}
                 </h1>
                 <p className="mt-1 text-sm font-medium text-gray-700 uppercase tracking-wide">
-                  Control 4 devices
+                  Control {devices.length} devices
                 </p>
               </div>
 
@@ -116,6 +88,7 @@ export default function ChannelControl({
                     <Button
                       variant="outline"
                       size="lg"
+                      disabled={toggleAllTargets.length === 0}
                       className="w-28 h-10 rounded-md border-2 text-sm font-semibold shadow-sm transition-colors bg-white border-gray-300 text-gray-800 hover:bg-gray-200 hover:border-gray-400 hover:text-gray-900"
                     >
                       {allOn ? 'All OFF' : 'All ON'}
@@ -131,12 +104,12 @@ export default function ChannelControl({
                           ? '현재 채널의 모든 디바이스가 ON 상태입니다. 모두 OFF로 전환합니다.'
                           : allOff
                           ? '현재 채널의 모든 디바이스가 OFF 상태입니다. 모두 ON으로 전환합니다.'
-                          : '일부 디바이스만 ON 상태입니다. 모든 디바이스를 동일하게 전환합니다.'}
+                          : '일부 디바이스만 ON 상태입니다. 꺼져 있는 디바이스를 켭니다.'}
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                       <AlertDialogCancel>취소</AlertDialogCancel>
-                      <AlertDialogAction onClick={handleToggleAllConfirm}>
+                      <AlertDialogAction onClick={() => send(toggleAllTargets, allOn ? 'OFF' : 'ON')}>
                         확인
                       </AlertDialogAction>
                     </AlertDialogFooter>
@@ -148,6 +121,7 @@ export default function ChannelControl({
                     <Button
                       variant="outline"
                       size="lg"
+                      disabled={forceStopTargets.length === 0}
                       className="w-28 h-10 rounded-md border-2 text-sm font-semibold shadow-sm transition-colors bg-white border-red-300 text-red-600 hover:bg-red-100 hover:border-red-400 hover:text-red-700"
                     >
                       Force Stop All
@@ -157,14 +131,14 @@ export default function ChannelControl({
                     <AlertDialogHeader>
                       <AlertDialogTitle>모든 디바이스를 긴급 정지할까요?</AlertDialogTitle>
                       <AlertDialogDescription>
-                        이 채널의 모든 디바이스의 전원을 끄고 자동 모드를 해제합니다. 되돌릴 수 없습니다.
+                        켜져 있는 모든 PC의 전원 버튼을 5초간 눌러 강제로 끕니다. 저장하지 않은 작업은 사라집니다.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                       <AlertDialogCancel>취소</AlertDialogCancel>
                       <AlertDialogAction
                         className="bg-red-600 hover:bg-red-700"
-                        onClick={handleForceStopAll}
+                        onClick={() => send(forceStopTargets, 'FORCE_OFF')}
                       >
                         긴급 정지
                       </AlertDialogAction>
@@ -188,10 +162,10 @@ export default function ChannelControl({
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-xl">{device.name}</CardTitle>
                   <div className="flex items-center gap-2">
-                    {device.autoMode && (
+                    {device.pendingCmd && (
                       <Badge variant="secondary" className="gap-1">
                         <Clock className="h-3 w-3" />
-                        Auto
+                        {device.pendingCmd === 'ON' ? '켜는 중' : '끄는 중'}
                       </Badge>
                     )}
                     <Badge
@@ -202,7 +176,7 @@ export default function ChannelControl({
                           : ''
                       }
                     >
-                      {device.isOn ? 'ON' : 'OFF'}
+                      {device.status}
                     </Badge>
                   </div>
                 </div>
@@ -217,14 +191,11 @@ export default function ChannelControl({
                         AUTO MODE
                       </p>
                       <p className="text-xs font-medium text-gray-600">
-                        Automatic on/off
+                        준비 중인 기능입니다
                       </p>
                     </div>
                   </div>
-                  <Switch
-                    checked={device.autoMode}
-                    onCheckedChange={() => handleToggleAuto(device.id)}
-                  />
+                  <Switch checked={false} disabled aria-label="Auto mode (준비 중)" />
                 </div>
 
                 {/* Power Toggle */}
@@ -249,6 +220,7 @@ export default function ChannelControl({
                       <Button
                         variant="outline"
                         size="lg"
+                        disabled={!canToggle(device)}
                         className="w-28 h-10 rounded-md border-2 text-sm font-semibold shadow-sm transition-colors bg-white border-gray-300 text-gray-800 hover:bg-gray-200 hover:border-gray-400 hover:text-gray-900"
                       >
                         Click
@@ -268,7 +240,7 @@ export default function ChannelControl({
                       <AlertDialogFooter>
                         <AlertDialogCancel>취소</AlertDialogCancel>
                         <AlertDialogAction
-                          onClick={() => handleTogglePower(device.id)}
+                          onClick={() => send([device], device.isOn ? 'OFF' : 'ON')}
                         >
                           확인
                         </AlertDialogAction>
@@ -295,7 +267,8 @@ export default function ChannelControl({
                       <Button
                         variant="outline"
                         size="lg"
-                      className="w-28 h-10 rounded-md border-2 text-sm font-semibold shadow-sm transition-colors bg-white border-red-300 text-red-600 hover:bg-red-100 hover:border-red-400 hover:text-red-700"
+                        disabled={!canForceStop(device)}
+                        className="w-28 h-10 rounded-md border-2 text-sm font-semibold shadow-sm transition-colors bg-white border-red-300 text-red-600 hover:bg-red-100 hover:border-red-400 hover:text-red-700"
                       >
                         STOP
                       </Button>
@@ -306,14 +279,14 @@ export default function ChannelControl({
                           {device.name}을(를) 긴급 정지할까요?
                         </AlertDialogTitle>
                         <AlertDialogDescription>
-                          이 디바이스의 전원을 끄고 자동 모드를 해제합니다. 되돌릴 수 없습니다.
+                          전원 버튼을 5초간 눌러 강제로 끕니다. 저장하지 않은 작업은 사라집니다.
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
                         <AlertDialogCancel>취소</AlertDialogCancel>
                         <AlertDialogAction
                           className="bg-red-600 hover:bg-red-700"
-                          onClick={() => handleForceStop(device.id)}
+                          onClick={() => send([device], 'FORCE_OFF')}
                         >
                           긴급 정지
                         </AlertDialogAction>

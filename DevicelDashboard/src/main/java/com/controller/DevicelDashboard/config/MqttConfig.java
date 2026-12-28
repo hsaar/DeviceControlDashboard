@@ -28,7 +28,18 @@ public class MqttConfig {
         options.setAutomaticReconnect(true);
         options.setCleanSession(true);
 
-        client.setCallback(new MqttCallback() {
+        client.setCallback(new MqttCallbackExtended() {
+            // 재연결되면 구독이 사라지므로 연결될 때마다 다시 구독한다.
+            @Override
+            public void connectComplete(boolean reconnect, String serverURI) {
+                try {
+                    client.subscribe("pc/+/+/status", 1);
+                    System.out.println("[MQTT] 브로커 " + (reconnect ? "재연결" : "연결") + " 및 구독 완료: " + serverURI);
+                } catch (MqttException e) {
+                    System.out.println("[MQTT] 구독 실패: " + e);
+                }
+            }
+
             @Override
             public void connectionLost(Throwable cause) {
                 System.out.println("[MQTT] 연결 끊김: " + cause.getMessage());
@@ -52,8 +63,6 @@ public class MqttConfig {
         });
 
         client.connect(options);
-        client.subscribe("pc/+/+/status", 1);
-        System.out.println("[MQTT] 브로커 연결 및 구독 완료: " + brokerUrl);
 
         return client;
     }
