@@ -1,4 +1,3 @@
-import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { ChannelData, Device } from '../App';
 import { ArrowLeft, Power, Clock, XCircle } from 'lucide-react';
@@ -29,16 +28,10 @@ export default function ChannelControl({
 }: ChannelControlProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const channelId = parseInt(id || '1');
-  const channel = channels.find(c => c.id === channelId);
-
-  const [devices, setDevices] = useState<Device[]>(channel?.devices || []);
-
-  useEffect(() => {
-    if (channel) {
-      setDevices(channel.devices);
-    }
-  }, [channel]);
+  const channelId = Number(id);
+  const channel = Number.isInteger(channelId)
+    ? channels.find(c => c.id === channelId)
+    : undefined;
 
   if (!channel) {
     return (
@@ -48,11 +41,12 @@ export default function ChannelControl({
     );
   }
 
+  const devices = channel.devices;
+
   const handleTogglePower = (deviceId: number) => {
     const updated = devices.map(device =>
       device.id === deviceId ? { ...device, isOn: !device.isOn } : device
     );
-    setDevices(updated);
     updateChannel(channelId, updated);
   };
 
@@ -62,7 +56,6 @@ export default function ChannelControl({
         ? { ...device, autoMode: !device.autoMode }
         : device
     );
-    setDevices(updated);
     updateChannel(channelId, updated);
   };
 
@@ -72,19 +65,6 @@ export default function ChannelControl({
         ? { ...device, isOn: false, autoMode: false }
         : device
     );
-    setDevices(updated);
-    updateChannel(channelId, updated);
-  };
-
-  const handleAllOn = () => {
-    const updated = devices.map(device => ({ ...device, isOn: true }));
-    setDevices(updated);
-    updateChannel(channelId, updated);
-  };
-
-  const handleAllOff = () => {
-    const updated = devices.map(device => ({ ...device, isOn: false }));
-    setDevices(updated);
     updateChannel(channelId, updated);
   };
 
@@ -94,7 +74,6 @@ export default function ChannelControl({
       isOn: false,
       autoMode: false,
     }));
-    setDevices(updated);
     updateChannel(channelId, updated);
   };
 
@@ -104,7 +83,6 @@ export default function ChannelControl({
   const handleToggleAllConfirm = () => {
     const targetOn = !allOn;
     const updated = devices.map(device => ({ ...device, isOn: targetOn }));
-    setDevices(updated);
     updateChannel(channelId, updated);
   };
 

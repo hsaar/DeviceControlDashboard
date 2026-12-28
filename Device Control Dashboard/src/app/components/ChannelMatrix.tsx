@@ -28,7 +28,7 @@ export default function ChannelMatrix({ channels }: ChannelMatrixProps) {
         <Card>
           <CardContent className="space-y-2">
             {/* 상단 헤더: (채널 컬럼 비워두고) AUTO MODE 만 표시 */}
-            <div className="grid grid-cols-[200px,1fr] items-center gap-4 text-xs font-semibold text-gray-600">
+            <div className="grid grid-cols-[200px_1fr] items-center gap-4 text-xs font-semibold text-gray-600">
               <span />
               <span className="text-center">AUTO MODE</span>
             </div>
@@ -39,7 +39,7 @@ export default function ChannelMatrix({ channels }: ChannelMatrixProps) {
                 to={`/channel/${channel.id}`}
                 className="block"
               >
-                <div className="grid grid-cols-[200px,1fr] items-center gap-4 rounded-md border border-dashed border-gray-200 bg-white px-3 py-2 hover:border-blue-300 hover:bg-blue-50 transition-colors">
+                <div className="grid grid-cols-[200px_1fr] items-center gap-4 rounded-md border border-dashed border-gray-200 bg-white px-3 py-2 hover:border-blue-300 hover:bg-blue-50 transition-colors">
                   {/* CH 라벨 + ON/OFF 블럭 (왼쪽 컬럼, 세로 배치) */}
                   <div className="flex flex-col items-center justify-center gap-1">
                     <div className="text-sm font-semibold text-gray-800">
