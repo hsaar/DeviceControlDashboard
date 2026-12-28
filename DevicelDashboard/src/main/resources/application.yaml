@@ -1,0 +1,19 @@
+server:
+  port: 8080
+
+spring:
+  config:
+    import: classpath:application-secret.yaml  # DB 비밀번호 (application-secret.example.yaml 참고)
+  datasource:
+    name: DevicelDashboard
+    url: jdbc:mysql://localhost:3306/pc_control?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update  # 테이블이 없으면 자동 생성, 있으면 유지
+    show-sql: true      # 실행되는 SQL을 콘솔에서 확인
+
+mqtt:
+  broker-url: tcp://127.0.0.1:1883
+  client-id: spring_pc_control_server
