@@ -1,5 +1,11 @@
 server:
   port: 8080
+  servlet:
+    session:
+      timeout: 12h  # 화면을 닫고 이 시간이 지나면 다시 로그인
+      cookie:
+        name: PC_CONTROL_SESSION
+        same-site: lax
 
 spring:
   config:
@@ -9,11 +15,19 @@ spring:
     url: jdbc:mysql://localhost:3306/pc_control?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
     username: root
     driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      connection-timeout: 3000  # MySQL이 꺼졌을 때 화면이 오래 기다리지 않게 함 (ms)
+  flyway:
+    baseline-on-migrate: true  # 이미 테이블이 있는 DB에도 적용
+    baseline-version: 0
   jpa:
     hibernate:
-      ddl-auto: update  # 테이블이 없으면 자동 생성, 있으면 유지
+      ddl-auto: none    # 테이블은 Flyway가 관리 (db/migration)
     show-sql: true      # 실행되는 SQL을 콘솔에서 확인
 
 mqtt:
   broker-url: tcp://127.0.0.1:1883
   client-id: spring_pc_control_server
+
+power-on:
+  interval-ms: 3000  # 전체 켜기에서 PC 한 대씩 켜는 간격 (순차 부팅)

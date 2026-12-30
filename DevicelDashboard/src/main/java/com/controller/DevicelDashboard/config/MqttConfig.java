@@ -1,69 +1,22 @@
 package com.controller.DevicelDashboard.config;
 
-import com.controller.DevicelDashboard.service.PcService;
-import org.eclipse.paho.client.mqttv3.*;
+import org.eclipse.paho.client.mqttv3.MqttClient;
+import org.eclipse.paho.client.mqttv3.MqttException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
+// 클라이언트만 만든다. 연결과 재연결은 MqttConnector가 맡는다.
 @Configuration
+@EnableScheduling
 public class MqttConfig {
 
-    @Value("${mqtt.broker-url}")
-    private String brokerUrl;
-
-    @Value("${mqtt.client-id}")
-    private String clientId;
-
-    // 예: pc/group1/pc1/status
-    private static final Pattern STATUS_PATTERN = Pattern.compile("^pc/group(\\d+)/pc(\\d+)/status$");
-
-    @Bean
-    public MqttClient mqttClient(PcService pcService) throws MqttException {
+    @Bean(destroyMethod = "") // 종료는 MqttConnector가 처리
+    public MqttClient mqttClient(@Value("${mqtt.broker-url}") String brokerUrl,
+                                 @Value("${mqtt.client-id}") String clientId) throws MqttException {
         MqttClient client = new MqttClient(brokerUrl, clientId);
-        MqttConnectOptions options = new MqttConnectOptions();
-        options.setAutomaticReconnect(true);
-        options.setCleanSession(true);
-
-        client.setCallback(new MqttCallbackExtended() {
-            // 재연결되면 구독이 사라지므로 연결될 때마다 다시 구독한다.
-            @Override
-            public void connectComplete(boolean reconnect, String serverURI) {
-                try {
-                    client.subscribe("pc/+/+/status", 1);
-                    System.out.println("[MQTT] 브로커 " + (reconnect ? "재연결" : "연결") + " 및 구독 완료: " + serverURI);
-                } catch (MqttException e) {
-                    System.out.println("[MQTT] 구독 실패: " + e);
-                }
-            }
-
-            @Override
-            public void connectionLost(Throwable cause) {
-                System.out.println("[MQTT] 연결 끊김: " + cause.getMessage());
-            }
-
-            @Override
-            public void messageArrived(String topic, MqttMessage message) {
-                String payload = new String(message.getPayload());
-                System.out.println("[MQTT 수신] " + topic + " -> " + payload);
-
-                Matcher matcher = STATUS_PATTERN.matcher(topic);
-                if (matcher.matches()) {
-                    int groupNo = Integer.parseInt(matcher.group(1));
-                    int pcNo = Integer.parseInt(matcher.group(2));
-                    pcService.updateStatusFromEsp32(groupNo, pcNo, payload);
-                }
-            }
-
-            @Override
-            public void deliveryComplete(IMqttDeliveryToken token) {}
-        });
-
-        client.connect(options);
-
+        client.setTimeToWait(3000); // 브로커가 응답하지 않아도 요청이 끝없이 멈추지 않게 함
         return client;
     }
 }

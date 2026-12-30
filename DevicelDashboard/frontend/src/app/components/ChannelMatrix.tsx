@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { ChannelData } from '../App';
 import { Card, CardContent } from './ui/card';
 import { Button } from './ui/button';
+import PcSquare, { PcLegend } from './PcSquare';
 
 interface ChannelMatrixProps {
   channels: ChannelData[];
@@ -25,10 +26,14 @@ export default function ChannelMatrix({ channels }: ChannelMatrixProps) {
           </Button>
         </div>
 
+        <div className="mb-4">
+          <PcLegend />
+        </div>
+
         <Card>
           <CardContent className="space-y-2">
             {/* 상단 헤더: (채널 컬럼 비워두고) AUTO MODE 만 표시 */}
-            <div className="grid grid-cols-[200px_1fr] items-center gap-4 text-xs font-semibold text-gray-600">
+            <div className="grid grid-cols-[150px_1fr] md:grid-cols-[200px_1fr] items-center gap-4 text-xs font-semibold text-gray-600">
               <span />
               <span className="text-center">AUTO MODE</span>
             </div>
@@ -39,32 +44,27 @@ export default function ChannelMatrix({ channels }: ChannelMatrixProps) {
                 to={`/channel/${channel.id}`}
                 className="block"
               >
-                <div className="grid grid-cols-[200px_1fr] items-center gap-4 rounded-md border border-dashed border-gray-200 bg-white px-3 py-2 hover:border-blue-300 hover:bg-blue-50 transition-colors">
+                <div className="grid grid-cols-[150px_1fr] md:grid-cols-[200px_1fr] items-center gap-4 rounded-md border border-dashed border-gray-200 bg-white px-3 py-2 hover:border-blue-300 hover:bg-blue-50 transition-colors">
                   {/* CH 라벨 + ON/OFF 블럭 (왼쪽 컬럼, 세로 배치) */}
                   <div className="flex flex-col items-center justify-center gap-1">
                     <div className="text-sm font-semibold text-gray-800">
                       CH{channel.id}
+                      {channel.name && <span className="font-medium text-gray-600"> · {channel.name}</span>}
                     </div>
                     <div className="flex justify-center gap-1">
-                      {channel.devices.map(device => (
-                        <div
-                          key={device.id}
-                          className={`h-6 w-6 border border-gray-300 ${
-                            device.isOn ? 'bg-green-500' : 'bg-white'
-                          }`}
-                          title={`${device.name}: ${device.status}`}
-                        />
+                      {channel.slots.map(device => (
+                        <PcSquare key={device.id} device={device} className="h-6 w-6" />
                       ))}
                     </div>
                   </div>
 
                   {/* AUTO MODE 라벨 아래 블럭 (오른쪽 컬럼) */}
                   <div className="flex justify-center gap-1">
-                    {channel.devices.map(device => (
+                    {channel.slots.map(device => (
                       <div
                         key={device.id}
-                        className="h-6 w-6 border border-gray-300 bg-white"
-                        title={`${device.name}: AUTO 준비 중`}
+                        className={`h-6 w-6 rounded border border-gray-300 ${device.enabled ? 'bg-white' : 'border-dashed'}`}
+                        title={`${device.name}: ${device.enabled ? 'AUTO 준비 중' : '숨김'}`}
                       />
                     ))}
                   </div>

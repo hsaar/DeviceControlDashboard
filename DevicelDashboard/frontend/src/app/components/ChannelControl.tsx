@@ -1,7 +1,8 @@
-import { useParams, useNavigate } from 'react-router';
+import { Link, useParams, useNavigate } from 'react-router';
 import { ChannelData, Device } from '../App';
 import { Pc, PcCommand } from '../api';
-import { ArrowLeft, Power, Clock, XCircle } from 'lucide-react';
+import { ArrowLeft, Power, Clock, ShieldCheck, XCircle } from 'lucide-react';
+import BulkControls from './BulkControls';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Switch } from './ui/switch';
@@ -20,14 +21,19 @@ import {
 
 interface ChannelControlProps {
   channels: ChannelData[];
+  /** 조회용 계정이면 false: 버튼을 막는다. */
+  isAdmin: boolean;
   offline: boolean;
-  send: (targets: Pc[], cmd: PcCommand) => void;
+  send: (pc: Pc, cmd: PcCommand) => void;
+  sendBulk: (targets: Pc[], cmd: PcCommand) => void;
 }
 
 export default function ChannelControl({
   channels,
+  isAdmin,
   offline,
   send,
+  sendBulk,
 }: ChannelControlProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -38,25 +44,22 @@ export default function ChannelControl({
 
   if (!channel) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p>Channel not found</p>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 text-gray-700">
+        <p>없는 채널이거나 모든 PC를 숨긴 채널입니다.</p>
+        <Button variant="outline" onClick={() => navigate('/')}>
+          대시보드로
+        </Button>
       </div>
     );
   }
 
   const devices = channel.devices;
+  const boardOffline = devices.every(device => device.status === 'OFFLINE');
 
   const canToggle = (device: Device) =>
-    !offline && !device.pendingCmd && device.status !== 'UNKNOWN';
+    isAdmin && !offline && !device.pendingCmd && (device.status === 'ON' || device.status === 'OFF');
   const canForceStop = (device: Device) =>
-    !offline && device.pendingCmd !== 'FORCE_OFF' && device.status !== 'OFF';
-
-  const allOn = devices.every(device => device.isOn);
-  const allOff = devices.every(device => !device.isOn);
-
-  // All ON이면 꺼진 PC에만, All OFF면 켜진 PC에만 보낸다.
-  const toggleAllTargets = devices.filter(d => canToggle(d) && d.isOn === allOn);
-  const forceStopTargets = devices.filter(canForceStop);
+    isAdmin && !offline && device.pendingCmd !== 'FORCE_OFF' && device.status === 'ON';
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
@@ -75,79 +78,33 @@ export default function ChannelControl({
             <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
                 <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">
-                  Channel {channelId}
+                  CH{channelId}
+                  <span className="font-semibold text-gray-600"> · {channel.name}</span>
                 </h1>
                 <p className="mt-1 text-sm font-medium text-gray-700 uppercase tracking-wide">
                   Control {devices.length} devices
                 </p>
+                <Link
+                  to={`/logs?groupNo=${channelId}`}
+                  className="mt-1 inline-block text-sm text-blue-600 hover:text-blue-800 hover:underline"
+                >
+                  이 채널의 기록 보기
+                </Link>
               </div>
 
-              <div className="flex gap-2 flex-wrap">
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="lg"
-                      disabled={toggleAllTargets.length === 0}
-                      className="w-28 h-10 rounded-md border-2 text-sm font-semibold shadow-sm transition-colors bg-white border-gray-300 text-gray-800 hover:bg-gray-200 hover:border-gray-400 hover:text-gray-900"
-                    >
-                      {allOn ? 'All OFF' : 'All ON'}
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>
-                        {allOn ? '모든 디바이스를 OFF로 전환할까요?' : '모든 디바이스를 ON으로 전환할까요?'}
-                      </AlertDialogTitle>
-                      <AlertDialogDescription>
-                        {allOn
-                          ? '현재 채널의 모든 디바이스가 ON 상태입니다. 모두 OFF로 전환합니다.'
-                          : allOff
-                          ? '현재 채널의 모든 디바이스가 OFF 상태입니다. 모두 ON으로 전환합니다.'
-                          : '일부 디바이스만 ON 상태입니다. 꺼져 있는 디바이스를 켭니다.'}
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>취소</AlertDialogCancel>
-                      <AlertDialogAction onClick={() => send(toggleAllTargets, allOn ? 'OFF' : 'ON')}>
-                        확인
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="lg"
-                      disabled={forceStopTargets.length === 0}
-                      className="w-28 h-10 rounded-md border-2 text-sm font-semibold shadow-sm transition-colors bg-white border-red-300 text-red-600 hover:bg-red-100 hover:border-red-400 hover:text-red-700"
-                    >
-                      Force Stop All
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>모든 디바이스를 긴급 정지할까요?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        켜져 있는 모든 PC의 전원 버튼을 5초간 눌러 강제로 끕니다. 저장하지 않은 작업은 사라집니다.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>취소</AlertDialogCancel>
-                      <AlertDialogAction
-                        className="bg-red-600 hover:bg-red-700"
-                        onClick={() => send(forceStopTargets, 'FORCE_OFF')}
-                      >
-                        긴급 정지
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
+              {isAdmin ? (
+                <BulkControls scope={channel.name} devices={devices} offline={offline} sendBulk={sendBulk} />
+              ) : (
+                <p className="text-sm text-gray-600">조회용 계정은 PC를 제어할 수 없습니다.</p>
+              )}
             </div>
-          </div>
         </div>
+
+        {boardOffline && (
+          <div role="alert" className="mb-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+            이 채널의 ESP32 보드가 연결되어 있지 않아 제어할 수 없습니다. 보드의 전원과 Wi-Fi를 확인하세요.
+          </div>
+        )}
 
         {/* Device Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -162,10 +119,21 @@ export default function ChannelControl({
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-xl">{device.name}</CardTitle>
                   <div className="flex items-center gap-2">
+                    {device.protectedPc && (
+                      <Badge variant="outline" className="gap-1 border-blue-300 text-blue-700" title="전체 끄기에서 제외">
+                        <ShieldCheck className="h-3 w-3" />
+                        보호
+                      </Badge>
+                    )}
+                    {device.failed && device.status !== 'OFFLINE' && (
+                      <Badge variant="outline" className="border-orange-400 bg-orange-50 text-orange-800">
+                        명령 응답 없음
+                      </Badge>
+                    )}
                     {device.pendingCmd && (
                       <Badge variant="secondary" className="gap-1">
                         <Clock className="h-3 w-3" />
-                        {device.pendingCmd === 'ON' ? '켜는 중' : '끄는 중'}
+                        {device.queued ? '순서 대기' : device.pendingCmd === 'ON' ? '켜는 중' : '끄는 중'}
                       </Badge>
                     )}
                     <Badge
@@ -173,6 +141,8 @@ export default function ChannelControl({
                       className={
                         device.isOn
                           ? 'bg-green-500 hover:bg-green-600'
+                          : device.status === 'OFFLINE'
+                          ? 'border-red-300 text-red-600'
                           : ''
                       }
                     >
@@ -240,7 +210,7 @@ export default function ChannelControl({
                       <AlertDialogFooter>
                         <AlertDialogCancel>취소</AlertDialogCancel>
                         <AlertDialogAction
-                          onClick={() => send([device], device.isOn ? 'OFF' : 'ON')}
+                          onClick={() => send(device, device.isOn ? 'OFF' : 'ON')}
                         >
                           확인
                         </AlertDialogAction>
@@ -286,7 +256,7 @@ export default function ChannelControl({
                         <AlertDialogCancel>취소</AlertDialogCancel>
                         <AlertDialogAction
                           className="bg-red-600 hover:bg-red-700"
-                          onClick={() => send([device], 'FORCE_OFF')}
+                          onClick={() => send(device, 'FORCE_OFF')}
                         >
                           긴급 정지
                         </AlertDialogAction>

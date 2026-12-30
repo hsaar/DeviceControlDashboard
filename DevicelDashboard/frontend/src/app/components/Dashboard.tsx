@@ -1,14 +1,21 @@
 import { Link } from 'react-router';
 import { ChannelData } from '../App';
 import { Wifi, WifiOff } from 'lucide-react';
+import { Pc, PcCommand } from '../api';
+import BulkControls from './BulkControls';
+import LiveLogs from './LiveLogs';
+import PcSquare, { PcLegend } from './PcSquare';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 
 interface DashboardProps {
   channels: ChannelData[];
+  /** 조회용 계정이면 false: 제어와 설정 버튼을 숨긴다. */
+  isAdmin: boolean;
   offline: boolean;
+  sendBulk: (targets: Pc[], cmd: PcCommand) => void;
 }
 
-export default function Dashboard({ channels, offline }: DashboardProps) {
+export default function Dashboard({ channels, isAdmin, offline, sendBulk }: DashboardProps) {
   const deviceCount = channels.reduce((sum, c) => sum + c.devices.length, 0);
 
   const getChannelStatus = (channel: ChannelData) => {
@@ -19,30 +26,62 @@ export default function Dashboard({ channels, offline }: DashboardProps) {
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
       <div className="max-w-7xl mx-auto">
-        <div className="mb-16">
+        <div className="mb-8">
           <div className="flex items-center justify-between gap-4">
             <div>
               <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-1">
                 ESP32 Device Controller
               </h1>
               <p className="text-gray-600">
-                {channels.length} Channels · {deviceCount} Devices ·{' '}
-                {offline ? '서버 연결 끊김' : '서버 연결됨'}
+                {channels.length} Channels · {deviceCount} Devices
               </p>
             </div>
-            <Link
-              to="/matrix"
-              className="text-xs md:text-sm text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
-            >
-              Auto On 디바이스 매트릭스 보기
-            </Link>
+            <nav className="flex flex-col items-end gap-2 md:flex-row md:gap-4">
+              {isAdmin && (
+                <Link
+                  to="/settings"
+                  className="text-xs md:text-sm text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+                >
+                  설정
+                </Link>
+              )}
+              <Link
+                to="/logs"
+                className="text-xs md:text-sm text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+              >
+                기록 보기
+              </Link>
+              <Link
+                to="/matrix"
+                className="text-xs md:text-sm text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+              >
+                Auto On 디바이스 매트릭스 보기
+              </Link>
+            </nav>
           </div>
         </div>
 
+        {isAdmin && channels.length > 0 && (
+          <div className="mb-6">
+            <BulkControls
+              scope="모든 채널"
+              devices={channels.flatMap(c => c.devices)}
+              offline={offline}
+              sendBulk={sendBulk}
+            />
+          </div>
+        )}
+
         {channels.length === 0 && (
           <p className="text-gray-600">
-            등록된 PC가 없습니다. DB의 pcs 테이블에 PC를 등록하세요.
+            표시할 PC가 없습니다. 설정에서 사용할 PC를 켜세요.
           </p>
+        )}
+
+        {channels.length > 0 && (
+          <div className="mb-4">
+            <PcLegend />
+          </div>
         )}
 
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -50,6 +89,8 @@ export default function Dashboard({ channels, offline }: DashboardProps) {
             const { onDevices, totalDevices } = getChannelStatus(channel);
             const allOn = onDevices === totalDevices;
             const allOff = onDevices === 0;
+            const boardOffline = channel.devices.every(d => d.status === 'OFFLINE');
+            const unknown = channel.devices.every(d => d.status === 'UNKNOWN');
 
             return (
               <Link
@@ -59,12 +100,15 @@ export default function Dashboard({ channels, offline }: DashboardProps) {
               >
                 <Card className="h-full cursor-pointer hover:shadow-lg transition-shadow">
                   <CardHeader className="pb-3">
+                    <p className="truncate text-sm font-medium text-gray-600" title={channel.name}>
+                      {channel.name}
+                    </p>
                     <div className="flex items-center justify-between">
                       <CardTitle className="text-xl">
                         CH{channel.id}
                       </CardTitle>
                       {allOff ? (
-                        <WifiOff className="h-5 w-5 text-gray-400" />
+                        <WifiOff className={`h-5 w-5 ${boardOffline ? 'text-red-500' : 'text-gray-400'}`} />
                       ) : (
                         <Wifi
                           className={`h-5 w-5 ${
@@ -80,28 +124,26 @@ export default function Dashboard({ channels, offline }: DashboardProps) {
                         <span className="text-gray-600">Status</span>
                         <span
                           className={`font-semibold ${
-                            allOff
+                            boardOffline
+                              ? 'text-red-600'
+                              : allOff
                               ? 'text-gray-500'
                               : allOn
                               ? 'text-green-600'
                               : 'text-yellow-600'
                           }`}
                         >
-                          {onDevices}/{totalDevices} ON
+                          {boardOffline
+                            ? '오프라인'
+                            : unknown
+                            ? '확인 안 됨'
+                            : `${onDevices}/${totalDevices} ON`}
                         </span>
                       </div>
 
                       <div className="grid grid-cols-4 gap-1">
-                        {channel.devices.map(device => (
-                          <div
-                            key={device.id}
-                            className={`h-8 rounded transition-colors ${
-                              device.isOn
-                                ? 'bg-green-500'
-                                : 'bg-gray-300'
-                            } ${device.pendingCmd ? 'animate-pulse' : ''}`}
-                            title={`${device.name}: ${device.status}`}
-                          />
+                        {channel.slots.map(device => (
+                          <PcSquare key={device.id} device={device} className="h-8" />
                         ))}
                       </div>
 
@@ -115,6 +157,8 @@ export default function Dashboard({ channels, offline }: DashboardProps) {
             );
           })}
         </div>
+
+        <LiveLogs />
       </div>
     </div>
   );

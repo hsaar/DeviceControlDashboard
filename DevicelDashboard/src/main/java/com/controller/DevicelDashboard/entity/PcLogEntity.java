@@ -26,4 +26,6 @@ public class PcLogEntity {
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
+
+    private String username; // 명령한 사람. STATUS 기록이면 null
 }
