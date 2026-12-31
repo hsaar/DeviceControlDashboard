@@ -38,8 +38,15 @@ function Row({ log, compact }: { log: PcLog; compact: boolean }) {
   const text = TEXT[`${log.eventType}:${log.value}`] ?? { label: log.value, color: 'text-gray-700' };
   return (
     <tr className="border-b border-gray-100">
-      <td className={`py-2 pr-3 tabular-nums text-gray-700 ${compact ? 'whitespace-nowrap' : ''}`}>
-        {log.createdAt ? log.createdAt.slice(compact ? 5 : 0, 19).replace('T', ' ') : '-'}
+      <td className="py-2 pr-3 tabular-nums text-gray-700 sm:whitespace-nowrap">
+        {log.createdAt ? (
+          <>
+            <span className="whitespace-nowrap">{log.createdAt.slice(compact ? 5 : 0, 10)}</span>{' '}
+            <span className="whitespace-nowrap">{log.createdAt.slice(11, 19)}</span>
+          </>
+        ) : (
+          '-'
+        )}
       </td>
       <td className="py-2 pr-3 text-gray-900">
         {log.groupNo === null ? '삭제된 PC' : `CH${log.groupNo} · ${log.name}`}
@@ -55,7 +62,7 @@ function Row({ log, compact }: { log: PcLog; compact: boolean }) {
       </td>
       <td className={`whitespace-nowrap py-2 font-semibold ${text.color}`}>
         {text.label}
-        {log.username && <span className="ml-2 font-normal text-gray-600">{log.username}</span>}
+        {log.username && <span className="ml-2 font-normal text-gray-600 max-sm:ml-0 max-sm:block">{log.username}</span>}
       </td>
     </tr>
   );

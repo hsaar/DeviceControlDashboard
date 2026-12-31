@@ -4,10 +4,12 @@ import com.controller.DevicelDashboard.entity.PcEntity;
 import com.controller.DevicelDashboard.repository.ChannelRepository;
 import com.controller.DevicelDashboard.repository.PcLogRepository;
 import com.controller.DevicelDashboard.repository.PcRepository;
+import com.controller.DevicelDashboard.service.ConnectionHistory;
 import com.controller.DevicelDashboard.service.DatabaseHealth;
 import com.controller.DevicelDashboard.service.PcService;
 import com.controller.DevicelDashboard.service.PowerOnQueue;
 import org.eclipse.paho.client.mqttv3.MqttClient;
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttException;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +33,8 @@ class BoardStatusTest {
     private final BoardRegistry boards = new BoardRegistry(client);
     private final PcService service = new PcService(pcs, logs, mock(ChannelRepository.class), client, boards,
             new PowerOnQueue(60_000));
-    private final MqttMessageHandler handler = new MqttMessageHandler(service, boards);
+    private final ConnectionHistory history = mock(ConnectionHistory.class);
+    private final MqttMessageHandler handler = new MqttMessageHandler(service, boards, history);
     private final PcEntity pc = new PcEntity(1L, 1, 1, "PC 1", "ON", LocalDateTime.now(), true, false, false);
 
     @BeforeEach
@@ -163,7 +166,7 @@ class BoardStatusTest {
     @Test
     void receivesStatusAgainAfterDatabaseRecovers() throws Exception {
         DatabaseHealth database = mock(DatabaseHealth.class);
-        MqttConnector connector = new MqttConnector(client, handler, boards, database);
+        MqttConnector connector = new MqttConnector(client, new MqttConnectOptions(), handler, boards, database, history);
         when(pcs.findByGroupNoAndPcNo(1, 1)).thenThrow(new IllegalStateException("DB down"));
         receive("pc/group1/pc1/status", "OFF");
 
@@ -174,6 +177,51 @@ class BoardStatusTest {
         connector.connectIfNeeded();
         connector.connectIfNeeded();
         verify(client, times(1)).subscribe(any(String[].class), any(int[].class));
+    }
+
+    @Test
+    void recordsBoardChangesAndLastMessage() {
+        MqttMessage retained = new MqttMessage("ONLINE".getBytes());
+        retained.setRetained(true);
+        handler.messageArrived("pc/group1/bridge/status", retained);
+        verify(history).recordBoard(1, true, true);
+        assertNull(boards.getLastMessageAt(1)); // 남아 있던 값은 방금 받은 소식이 아니다.
+
+        receive("pc/group1/bridge/status", "OFFLINE");
+        verify(history).recordBoard(1, false, false);
+        assertNull(boards.getLastMessageAt(1));
+        receive("pc/group1/pc1/status", "ON");
+        assertNotNull(boards.getLastMessageAt(1));
+    }
+
+    @Test
+    void keepsSignalOnlyWhileBoardIsOnline() {
+        receive("pc/group1/bridge/status", "ONLINE");
+        assertNull(boards.getRssi(1));
+        receive("pc/group1/bridge/rssi", "-61");
+        receive("pc/group1/bridge/rssi", "abc");
+        assertEquals(-61, boards.getRssi(1));
+        assertNotNull(boards.getLastMessageAt(1));
+        receive("pc/group1/bridge/status", "OFFLINE");
+        receive("pc/group1/bridge/status", "ONLINE");
+        assertNull(boards.getRssi(1));
+    }
+
+    @Test
+    void recordsBrokerDropEvenIfItReconnectsQuickly() throws Exception {
+        MqttConnector connector = new MqttConnector(client, new MqttConnectOptions(), handler, boards, mock(DatabaseHealth.class), history);
+        when(client.isConnected()).thenReturn(false);
+        connector.connectIfNeeded();
+        verify(history).recordBroker(true, true);
+        verify(history, never()).recordBroker(eq(false), anyBoolean());
+
+        connector.connectIfNeeded();
+        verify(history).recordBroker(false, false);
+        verify(history).recordBroker(true, false);
+
+        doThrow(new MqttException(0)).when(client).connect(any());
+        connector.connectIfNeeded();
+        verify(history, times(3)).recordBroker(eq(false), eq(false));
     }
 
     private static byte[] aryEq(String value) {

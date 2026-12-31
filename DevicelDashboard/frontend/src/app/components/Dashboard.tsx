@@ -34,39 +34,45 @@ export default function Dashboard({ channels, isAdmin, offline, sendBulk, filter
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
       <div className="max-w-7xl mx-auto">
         <div className="mb-8">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
             <div>
-              <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-1">
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-1">
                 ESP32 Device Controller
               </h1>
               <p className="text-gray-600">
                 {channels.length} Channels · {devices.length} Devices
               </p>
             </div>
-            <nav className="flex flex-col items-end gap-2 md:flex-row md:gap-4">
+            <nav className="flex flex-wrap items-end gap-x-5 md:flex-nowrap md:gap-4">
               {isAdmin && (
                 <Link
                   to="/settings"
-                  className="text-xs md:text-sm text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+                  className="py-1.5 text-sm md:py-0 text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
                 >
                   설정
                 </Link>
               )}
               <Link
                 to="/schedules"
-                className="text-xs md:text-sm text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+                className="py-1.5 text-sm md:py-0 text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
               >
                 자동 예약
               </Link>
               <Link
                 to="/logs"
-                className="text-xs md:text-sm text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+                className="py-1.5 text-sm md:py-0 text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
               >
                 기록 보기
               </Link>
               <Link
+                to="/status"
+                className="py-1.5 text-sm md:py-0 text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+              >
+                시스템 상태
+              </Link>
+              <Link
                 to="/matrix"
-                className="text-xs md:text-sm text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+                className="py-1.5 text-sm md:py-0 text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
               >
                 Auto On 디바이스 매트릭스 보기
               </Link>
@@ -126,14 +132,19 @@ export default function Dashboard({ channels, isAdmin, offline, sendBulk, filter
               >
                 <Card className="h-full cursor-pointer hover:shadow-lg transition-shadow">
                   <CardHeader className="pb-3">
-                    <div className="flex min-w-0 items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 md:flex-nowrap">
                       <CardTitle className="text-xl">
                         CH{channel.id}
                       </CardTitle>
                       {/* 직접 정한 이름만 보여 준다. 기본 이름은 CH 번호와 같은 뜻이다. */}
-                      <span className="min-w-0 flex-1 truncate text-sm text-gray-600" title={channel.name}>
-                        {channel.name !== `채널 ${channel.id}` && channel.name}
-                      </span>
+                      {channel.name !== `채널 ${channel.id}` && (
+                        <span
+                          className="order-last min-w-0 basis-full truncate text-sm text-gray-600 md:order-none md:flex-1 md:basis-0"
+                          title={channel.name}
+                        >
+                          {channel.name}
+                        </span>
+                      )}
                       {allOff ? (
                         <WifiOff className={`h-5 w-5 shrink-0 ${boardOffline ? 'text-red-500' : 'text-gray-400'}`} />
                       ) : (

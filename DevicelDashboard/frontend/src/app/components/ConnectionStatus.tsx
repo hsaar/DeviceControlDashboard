@@ -54,7 +54,7 @@ export default function ConnectionStatus({ health, boardIds, hiddenIds }: Connec
   if (mqtt === 'down') {
     problems.push({
       title: 'Mosquitto가 연결되지 않습니다',
-      help: '서버 PC에서 Mosquitto가 실행 중인지 확인하세요. 연결될 때까지 모든 보드의 상태를 알 수 없습니다.',
+      help: '서버 PC에서 Mosquitto가 실행 중인지, application-secret.yaml의 MQTT 비밀번호가 맞는지 확인하세요. 연결될 때까지 모든 보드의 상태를 알 수 없습니다.',
     });
   }
   if (health?.backupFailed) {

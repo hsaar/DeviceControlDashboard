@@ -9,7 +9,7 @@ server:
 
 spring:
   config:
-    import: classpath:application-secret.yaml  # DB 비밀번호 (application-secret.example.yaml 참고)
+    import: classpath:application-secret.yaml  # DB와 MQTT 비밀번호 (application-secret.example.yaml 참고)
   datasource:
     name: DevicelDashboard
     url: jdbc:mysql://localhost:3306/pc_control?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
@@ -28,6 +28,7 @@ spring:
 mqtt:
   broker-url: tcp://127.0.0.1:1883
   client-id: spring_pc_control_server
+  username: server  # 비밀번호는 application-secret.yaml의 mqtt.password. 비어 있으면 계정 없이 접속
 
 power-on:
   interval-ms: 3000  # 전체 켜기에서 PC 한 대씩 켜는 간격 (순차 부팅)

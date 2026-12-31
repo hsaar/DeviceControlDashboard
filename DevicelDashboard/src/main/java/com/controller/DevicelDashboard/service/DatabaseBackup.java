@@ -10,6 +10,9 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.*;
 import java.util.regex.Matcher;
@@ -73,6 +76,18 @@ public class DatabaseBackup {
     /** 마지막 백업이 실패했는지. 화면 위쪽 알림에 쓴다. */
     public boolean isFailed() {
         return failed;
+    }
+
+    /** 마지막 백업 파일이 저장된 시각. 없으면 null */
+    public LocalDateTime lastBackupAt() {
+        try (Stream<Path> list = Files.list(dir)) {
+            Path last = list.filter(f -> FILE.matcher(f.getFileName().toString()).matches())
+                    .max(Comparator.comparing(f -> f.getFileName().toString())).orElse(null);
+            return last == null ? null
+                    : LocalDateTime.ofInstant(Files.getLastModifiedTime(last).toInstant(), ZoneId.systemDefault());
+        } catch (IOException e) {
+            return null; // 폴더가 아직 없음
+        }
     }
 
     void backup(LocalDate today) {

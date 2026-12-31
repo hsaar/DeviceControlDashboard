@@ -4,6 +4,7 @@ import { Pc, PcCommand } from '../api';
 import { ArrowLeft, Power, Clock, ShieldCheck, XCircle } from 'lucide-react';
 import AutoSwitch from './AutoSwitch';
 import BulkControls from './BulkControls';
+import { HomeButton, Notice } from './ErrorScreen';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
@@ -46,12 +47,9 @@ export default function ChannelControl({
 
   if (!channel) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 text-gray-700">
-        <p>없는 채널이거나 모든 PC를 숨긴 채널입니다.</p>
-        <Button variant="outline" onClick={() => navigate('/')}>
-          대시보드로
-        </Button>
-      </div>
+      <Notice title="채널을 찾을 수 없습니다." text="없는 채널이거나 모든 PC를 숨긴 채널입니다.">
+        <HomeButton />
+      </Notice>
     );
   }
 
@@ -118,9 +116,9 @@ export default function ChannelControl({
               }`}
             >
               <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-xl">{device.name}</CardTitle>
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="min-w-0 break-words text-xl">{device.name}</CardTitle>
+                  <div className="flex flex-wrap items-center gap-2">
                     {device.protectedPc && (
                       <Badge variant="outline" className="gap-1 border-blue-300 text-blue-700" title="전체 끄기에서 제외">
                         <ShieldCheck className="h-3 w-3" />
@@ -155,9 +153,9 @@ export default function ChannelControl({
               </CardHeader>
               <CardContent className="space-y-4">
                 {/* Auto Mode */}
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <Clock className="h-5 w-5 text-blue-500" />
+                <div className="flex items-center justify-between gap-3 p-4 bg-gray-50 rounded-lg">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Clock className="h-5 w-5 shrink-0 text-blue-500" />
                     <div>
                       <p className="text-sm font-semibold text-gray-900 tracking-wide">
                         AUTO MODE

@@ -168,12 +168,12 @@ export default function Schedules({ channels, isAdmin, offline, refresh }: Sched
             {channels.map(channel => (
               <div key={channel.id}>
                 <h3 className="mb-1 text-sm font-semibold text-gray-900">{channelText(channel.id)}</h3>
-                <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
                   {channel.devices.map(device => (
                     <div key={device.id} className="flex items-center justify-between gap-3 text-sm text-gray-700">
-                      <span className="min-w-0 truncate">
-                        {device.name}
-                        {device.protectedPc && <span className="text-blue-700"> (보호: 켜기만)</span>}
+                      <span className="flex min-w-0 gap-1">
+                        <span className="truncate" title={device.name}>{device.name}</span>
+                        {device.protectedPc && <span className="shrink-0 text-blue-700">(보호: 켜기만)</span>}
                       </span>
                       <AutoSwitch device={device} disabled={!isAdmin || offline} refresh={refresh} />
                     </div>

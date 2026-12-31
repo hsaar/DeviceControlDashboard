@@ -228,3 +228,46 @@ export interface PcLogPage {
 
 export const fetchLogs = async (query: string): Promise<PcLogPage> =>
   (await request('기록 조회', `/api/logs?${query}`)).json();
+
+/** 연결 대상. groupNo는 보드 번호이고 0이면 Mosquitto */
+export interface StatusTarget {
+  groupNo: number;
+  state: BoardState;
+  /** 지금 상태가 시작된 시각. 알 수 없으면 null */
+  since: string | null;
+  /** true: since는 서버가 나중에 확인한 시각이라, 실제로는 그 전부터일 수 있음 */
+  checkedLater: boolean;
+  /** 서버를 켠 뒤 보드에서 마지막으로 메시지를 받은 시각 */
+  lastMessageAt: string | null;
+  /** Wi-Fi 신호 세기(dBm). 모르면 null */
+  rssi: number | null;
+  /** 최근 7일 동안 끊긴 횟수 */
+  recentDrops: number;
+}
+
+export interface SystemStatus {
+  now: string;
+  startedAt: string;
+  lastBackupAt: string | null;
+  targets: StatusTarget[];
+}
+
+export interface ConnectionLog {
+  id: number;
+  groupNo: number;
+  online: boolean;
+  checkedLater: boolean;
+  createdAt: string;
+}
+
+export const CONNECTION_LOG_COUNT = 30; // 서버의 StatusController와 같아야 한다.
+
+export const fetchStatus = async (): Promise<SystemStatus> => (await request('상태 조회', '/api/status')).json();
+
+/** 최신순. before를 주면 그 id보다 오래된 이력 */
+export async function fetchConnectionLogs(groupNo: string, before?: number): Promise<ConnectionLog[]> {
+  const params = new URLSearchParams();
+  if (groupNo) params.set('groupNo', groupNo);
+  if (before) params.set('before', String(before));
+  return (await request('이력 조회', `/api/connection-logs?${params}`)).json();
+}

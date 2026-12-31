@@ -85,7 +85,7 @@ class LogSearchTest {
 		cleaner.deleteOldLogs();
 		assertEquals(List.of("ON", "OFF"), logs.findAll().stream()
 				.sorted((a, b) -> b.getId().compareTo(a.getId())).map(PcLogEntity::getValue).toList());
-		assertThrows(IllegalArgumentException.class, () -> new LogCleaner(logs, 0));
+		assertThrows(IllegalArgumentException.class, () -> new LogCleaner(logs, null, 0));
 	}
 
 	@Test

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Link, Routes, Route, Navigate } from 'react-router';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { BrowserRouter, Link, Routes, Route, Navigate, useLocation, useNavigationType } from 'react-router';
 import Account, { ROLE_NAME } from './components/Account';
 import AuthForm from './components/AuthForm';
 import { messageOf } from './components/Field';
@@ -8,8 +8,10 @@ import { useFilter } from './components/DeviceFilter';
 import ChannelControl from './components/ChannelControl';
 import ChannelMatrix from './components/ChannelMatrix';
 import Schedules from './components/Schedules';
+import SystemStatus from './components/SystemStatus';
 import Settings from './components/Settings';
 import Logs from './components/Logs';
+import { HomeButton, Notice, PageBoundary } from './components/ErrorScreen';
 import ConnectionStatus from './components/ConnectionStatus';
 import { fetchMe, logout, LOGGED_OUT, Me, Pc, PcCommand, Role } from './api';
 import { usePcs } from './usePcs';
@@ -99,6 +101,7 @@ function Main({ username, role, reloadMe }: { username: string; role: Role; relo
 
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <UserBar username={username} role={role} reloadMe={reloadMe} />
       <ConnectionStatus health={health} boardIds={channels.map(c => c.id)} hiddenIds={hiddenIds} />
       {queuedCount > 0 && (
@@ -124,6 +127,7 @@ function Main({ username, role, reloadMe }: { username: string; role: Role; relo
           {health !== undefined && offline ? 'PC 목록을 불러올 수 없습니다. 연결되면 자동으로 표시됩니다.' : '불러오는 중입니다.'}
         </div>
       ) : (
+        <PageBoundary>
         <Routes>
           <Route path="/" element={<Dashboard channels={channels} isAdmin={isAdmin} offline={offline} sendBulk={sendBulk} filterState={filterState} />} />
           <Route path="/matrix" element={<ChannelMatrix channels={channels} />} />
@@ -131,6 +135,7 @@ function Main({ username, role, reloadMe }: { username: string; role: Role; relo
             path="/schedules"
             element={<Schedules channels={channels} isAdmin={isAdmin} offline={offline} refresh={refresh} />}
           />
+          <Route path="/status" element={<SystemStatus channels={allChannels} health={health} />} />
           <Route path="/logs" element={<Logs channels={allChannels} />} />
           <Route
             path="/settings"
@@ -143,11 +148,31 @@ function Main({ username, role, reloadMe }: { username: string; role: Role; relo
             element={<ChannelControl channels={channels} isAdmin={isAdmin} offline={offline} send={send} sendBulk={sendBulk} refresh={refresh} />}
           />
           <Route path="/account" element={<Account username={username} isAdmin={isAdmin} />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="/login" element={<Navigate to="/" replace />} />
+          <Route
+            path="*"
+            element={
+              <Notice title="없는 주소입니다." text="주소를 잘못 입력했거나 옮겨진 화면입니다.">
+                <HomeButton />
+              </Notice>
+            }
+          />
         </Routes>
+        </PageBoundary>
       )}
     </BrowserRouter>
   );
+}
+
+/** 다른 화면으로 들어가면 맨 위부터 보여 준다. 뒤로 가기는 브라우저가 보던 위치로 되돌린다. */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  const type = useNavigationType();
+  useLayoutEffect(() => {
+    if (type !== 'POP') window.scrollTo(0, 0);
+    // 같은 화면에서 필터만 바뀔 때는 움직이지 않는다.
+  }, [pathname]);
+  return null;
 }
 
 function UserBar({ username, role, reloadMe }: { username: string; role: Role; reloadMe: () => Promise<void> }) {
@@ -169,8 +194,8 @@ function UserBar({ username, role, reloadMe }: { username: string; role: Role; r
         <span className="min-w-0 truncate">
           {username} · {ROLE_NAME[role]}
         </span>
-        <Link to="/account" className="hover:underline">계정</Link>
-        <button className="text-sm hover:underline" onClick={leave}>로그아웃</button>
+        <Link to="/account" className="-my-1 py-1.5 hover:underline">계정</Link>
+        <button className="-my-1 py-1.5 text-sm hover:underline" onClick={leave}>로그아웃</button>
       </div>
     </div>
   );

@@ -12,7 +12,7 @@ export default function ChannelMatrix({ channels }: ChannelMatrixProps) {
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
       <div className="max-w-6xl mx-auto">
-        <div className="mb-8 flex items-center justify-between">
+        <div className="mb-8 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
               Auto On 디바이스 Control
@@ -21,7 +21,7 @@ export default function ChannelMatrix({ channels }: ChannelMatrixProps) {
               각 채널별 디바이스 ON/OFF 상태를 한눈에 확인하세요. AUTO MODE의 진한 칸은 자동 예약을 따르는 PC입니다.
             </p>
           </div>
-          <Button asChild variant="outline" size="sm">
+          <Button asChild variant="outline" size="sm" className="shrink-0">
             <Link to="/">메인 대시보드로</Link>
           </Button>
         </div>
@@ -31,9 +31,9 @@ export default function ChannelMatrix({ channels }: ChannelMatrixProps) {
         </div>
 
         <Card>
-          <CardContent className="space-y-2">
+          <CardContent className="space-y-2 max-sm:px-3">
             {/* 상단 헤더: (채널 컬럼 비워두고) AUTO MODE 만 표시 */}
-            <div className="grid grid-cols-[150px_1fr] md:grid-cols-[200px_1fr] items-center gap-4 text-xs font-semibold text-gray-600">
+            <div className="grid grid-cols-2 sm:grid-cols-[150px_1fr] md:grid-cols-[200px_1fr] items-center gap-2 sm:gap-4 text-xs font-semibold text-gray-600">
               <span />
               <span className="text-center">AUTO MODE</span>
             </div>
@@ -44,10 +44,10 @@ export default function ChannelMatrix({ channels }: ChannelMatrixProps) {
                 to={`/channel/${channel.id}`}
                 className="block"
               >
-                <div className="grid grid-cols-[150px_1fr] md:grid-cols-[200px_1fr] items-center gap-4 rounded-md border border-dashed border-gray-200 bg-white px-3 py-2 hover:border-blue-300 hover:bg-blue-50 transition-colors">
+                <div className="grid grid-cols-2 sm:grid-cols-[150px_1fr] md:grid-cols-[200px_1fr] items-center gap-2 sm:gap-4 rounded-md border border-dashed border-gray-200 bg-white px-3 py-2 max-sm:px-2 hover:border-blue-300 hover:bg-blue-50 transition-colors">
                   {/* CH 라벨 + ON/OFF 블럭 (왼쪽 컬럼, 세로 배치) */}
                   <div className="flex flex-col items-center justify-center gap-1">
-                    <div className="text-sm font-semibold text-gray-800">
+                    <div className="text-center text-sm font-semibold text-gray-800">
                       CH{channel.id}
                       {channel.name && <span className="font-medium text-gray-600"> · {channel.name}</span>}
                     </div>
