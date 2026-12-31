@@ -7,7 +7,7 @@
 ```
 웹 화면 (React)
    │  HTTP /api/pcs (2초마다 조회)
-백엔드 (Spring Boot) ── MySQL (pcs, channels, pc_logs, users)
+백엔드 (Spring Boot) ── MySQL (pcs, channels, pc_logs, connection_logs, users)
    │  MQTT
 Mosquitto 브로커
    │  MQTT (Wi-Fi)
@@ -37,6 +37,8 @@ PC 메인보드 (전원 버튼 핀, 전원 LED 핀)
 | `GET`, `POST /api/schedules`, `PUT`, `DELETE /api/schedules/{id}` | 자동 예약 조회, 추가, 수정, 삭제. 본문 `{"groupNo": 1, "days": "12345", "time": "09:00", "cmd": "ON", "enabled": true}`. `groupNo`가 `null`이면 모든 채널, `days`는 1(월)~7(일). `autoMode`를 켠 PC에만 적용하며 서버 PC의 시계를 따름 |
 | `GET /api/logs` | 기록 조회(1년 보관, `log.retention-days`로 변경), 최신순 50개씩. 조건(생략 가능): `groupNo`, `pcNo`, `type`(`STATUS`, `CMD`), `from`, `to`(예: `2026-12-31`), `page`(0부터) |
 | `GET /api/health` | MySQL, MQTT 브로커, 보드별 연결 상태 |
+| `GET /api/status` | 서버를 켠 시각, 마지막 백업, Mosquitto(`groupNo` 0)와 보드별 연결 시작 시각, 마지막 메시지 시각, 최근 7일 끊김 횟수 |
+| `GET /api/connection-logs` | 연결 이력, 최신순 30개씩(1년 보관). 조건(생략 가능): `groupNo`, `before`(이 id보다 오래된 이력) |
 | `POST /api/pcs/{groupNo}/{pcNo}/cmd` | 본문 `{"cmd": "ON"}`. `ON`, `OFF`, `FORCE_OFF`만 가능 |
 | `GET /api/me` | 로그인한 계정과 권한. 로그인하지 않아도 조회 가능 |
 | `POST /api/setup` | 첫 관리자 계정 만들기. 계정이 없고 서버 PC에서 접속했을 때만 가능 |
@@ -58,6 +60,7 @@ PC 메인보드 (전원 버튼 핀, 전원 LED 핀)
 | `pc/group{그룹}/pc{번호}/cmd` | 백엔드 → ESP32 | `ON`, `OFF`, `FORCE_OFF` |
 | `pc/group{그룹}/pc{번호}/status` | ESP32 → 백엔드 | `ON`, `OFF` |
 | `pc/group{그룹}/bridge/status` | ESP32 → 백엔드 | `ONLINE`, `OFFLINE` |
+| `pc/group{그룹}/bridge/rssi` | ESP32 → 백엔드 | Wi-Fi 신호 세기(dBm, 예: `-60`). 접속할 때와 1분마다 |
 
 ### 보드 1대의 핀
 
@@ -96,7 +99,55 @@ ESP32가 연결되지 않으면 서버 PC의 Wi-Fi IP가 `main.c`의 `BROKER_URI
 
 jar에는 DB 비밀번호 파일이 들어가므로 외부에 공유하지 마세요.
 
-DB 테이블을 바꿀 때는 `src/main/resources/db/migration`에 `V8__설명.sql`처럼 새 파일을 추가합니다. 이미 적용된 파일은 고치지 않습니다.
+DB 테이블을 바꿀 때는 `src/main/resources/db/migration`에 `V9__설명.sql`처럼 새 파일을 추가합니다. 이미 적용된 파일은 고치지 않습니다.
+
+### Mosquitto 계정 적용
+
+계정을 적용하면 비밀번호를 아는 서버와 보드만 접속할 수 있고, 보드는 자기 그룹의 토픽만 쓸 수 있습니다. **순서를 지켜야 보드와 서버가 끊기지 않습니다.** 비밀번호 없는 접속은 마지막에 막습니다. 아래는 Mosquitto가 `D:\Mosquitto`에 있는 경우입니다.
+
+1. 서버용 `server`와 보드용 `group1` 계정을 만듭니다. 비밀번호는 서로 다르게, 영문과 숫자로 길게 정합니다. 입력해도 화면에는 보이지 않으므로 **영문 입력 상태인지 먼저 확인**하고, 되도록 복사해서 붙여 넣습니다. `-c`는 파일을 새로 만들므로 첫 계정에만 씁니다.
+
+   ```powershell
+   & "D:\Mosquitto\mosquitto_passwd.exe" -c D:\Mosquitto\passwd server
+   ```
+
+   ```powershell
+   & "D:\Mosquitto\mosquitto_passwd.exe" D:\Mosquitto\passwd group1
+   ```
+
+2. `mosquitto.conf`에 다음 줄을 추가하고 Mosquitto를 다시 시작합니다. `allow_anonymous true`는 아직 그대로 둡니다.
+
+   ```
+   password_file D:\Mosquitto\passwd
+   ```
+
+3. `application-secret.yaml`에 `server`의 비밀번호를 넣고 Spring Boot를 다시 실행합니다.
+
+   ```yaml
+   mqtt:
+     password: "server 비밀번호"
+   ```
+
+4. 보드의 `secrets.h`에 `group1`의 비밀번호를 넣고 펌웨어를 올립니다.
+
+   ```c
+   #define MQTT_PASSWORD       "group1 비밀번호"
+   ```
+
+5. 시스템 상태 화면에서 Mosquitto와 모든 보드가 "연결됨"이고 보드의 Wi-Fi 신호가 보이는지 확인합니다.
+6. 프로젝트의 `mosquitto/aclfile`을 `D:\Mosquitto\aclfile`로 복사합니다. `mosquitto.conf`의 `allow_anonymous`를 `false`로 바꾸고 다음 줄을 추가한 뒤 Mosquitto를 다시 시작합니다.
+
+   ```
+   acl_file D:\Mosquitto\aclfile
+   ```
+
+Mosquitto를 Windows 서비스로 실행하면 서비스가 계정 파일을 읽을 수 있어야 합니다. `mosquitto_passwd`가 만든 파일은 만든 사람만 읽을 수 있으므로 `SYSTEM`의 읽기 권한을 추가합니다. `/inheritance:r`를 빼면 PC의 다른 사용자도 읽을 수 있게 되니 꼭 함께 씁니다. 처음 한 번만 하면 되고, 계정을 추가해도 권한은 유지됩니다.
+
+```powershell
+icacls D:\Mosquitto\passwd /inheritance:r /grant:r "SYSTEM:(R)" "${env:USERNAME}:(F)"
+```
+
+문제가 생기면 `allow_anonymous`를 `true`로 되돌리고 `acl_file` 줄을 지운 뒤 다시 시작합니다. 적용한 뒤 `mosquitto_sub`로 확인할 때는 `-u server -P 비밀번호`를 붙입니다. 비밀번호는 네트워크에 암호화되지 않고 전송되므로 내부망에서만 씁니다.
 
 ### DB 백업과 복원
 
