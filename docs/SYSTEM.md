@@ -30,11 +30,12 @@ PC 메인보드 (전원 버튼 핀, 전원 LED 핀)
 | 요청 | 내용 |
 |---|---|
 | `GET /api/pcs` | 전체 PC 상태 조회. `ON`, `OFF`, `OFFLINE`(보드 끊김), `UNKNOWN`(확인 안 됨) |
-| `PATCH /api/pcs/{id}` | PC 이름, 사용 여부, 보호 여부 변경. 본문 `{"name": "회의실 PC", "enabled": false, "protectedPc": true}`, 보낸 값만 바뀜 |
+| `PATCH /api/pcs/{id}` | PC 이름, 사용 여부, 보호 여부, 자동 예약 적용 여부 변경. 본문 `{"name": "회의실 PC", "enabled": false, "protectedPc": true, "autoMode": true}`, 보낸 값만 바뀜 |
 | `PATCH /api/channels/{groupNo}` | 채널 이름, 모든 PC의 사용 여부 변경. 본문 `{"name": "2층", "enabled": false}`, 보낸 값만 바뀌고 빈 이름이면 기본 이름("채널 1")으로 돌아감 |
 | `POST /api/pcs/cmd` | 여러 PC에 명령. 본문 `{"ids": [1, 2], "cmd": "OFF"}`. 켜기는 3초 간격으로 한 대씩 전송. 끄는 명령은 보호 PC 제외, 보낸 PC와 보내지 않은 이유를 응답 |
 | `DELETE /api/pcs/power-on-queue` | 순서를 기다리는 켜기 취소. 취소한 PC의 id를 응답 |
-| `GET /api/logs` | 기록 조회, 최신순 50개씩. 조건(생략 가능): `groupNo`, `pcNo`, `type`(`STATUS`, `CMD`), `from`, `to`(예: `2026-12-31`), `page`(0부터) |
+| `GET`, `POST /api/schedules`, `PUT`, `DELETE /api/schedules/{id}` | 자동 예약 조회, 추가, 수정, 삭제. 본문 `{"groupNo": 1, "days": "12345", "time": "09:00", "cmd": "ON", "enabled": true}`. `groupNo`가 `null`이면 모든 채널, `days`는 1(월)~7(일). `autoMode`를 켠 PC에만 적용하며 서버 PC의 시계를 따름 |
+| `GET /api/logs` | 기록 조회(1년 보관, `log.retention-days`로 변경), 최신순 50개씩. 조건(생략 가능): `groupNo`, `pcNo`, `type`(`STATUS`, `CMD`), `from`, `to`(예: `2026-12-31`), `page`(0부터) |
 | `GET /api/health` | MySQL, MQTT 브로커, 보드별 연결 상태 |
 | `POST /api/pcs/{groupNo}/{pcNo}/cmd` | 본문 `{"cmd": "ON"}`. `ON`, `OFF`, `FORCE_OFF`만 가능 |
 | `GET /api/me` | 로그인한 계정과 권한. 로그인하지 않아도 조회 가능 |
@@ -42,6 +43,8 @@ PC 메인보드 (전원 버튼 핀, 전원 LED 핀)
 | `POST /api/login`, `POST /api/logout` | 로그인(폼 형식 `username`, `password`), 로그아웃 |
 | `POST /api/me/password` | 내 비밀번호 변경 |
 | `GET`, `POST /api/users` | 계정 목록, 계정 추가 (관리자) |
+| `PUT /api/users/{id}/role` | 권한 변경. 자기 계정은 바꿀 수 없음 (관리자) |
+| `GET /api/users/logs` | 계정 변경 기록 20개, `beforeId`로 이전 기록 (관리자) |
 | `PUT /api/users/{id}/password`, `DELETE /api/users/{id}` | 비밀번호 재설정, 계정 삭제 (관리자) |
 
 조회(`GET`)는 로그인한 모든 계정이, 제어와 설정은 관리자만 할 수 있습니다. `GET`이 아닌 요청에는 `XSRF-TOKEN` 쿠키 값을 `X-XSRF-TOKEN` 헤더로 함께 보내야 합니다. 로그인하지 않았으면 401, 권한이 없으면 403입니다.
@@ -67,6 +70,13 @@ PC 메인보드 (전원 버튼 핀, 전원 LED 핀)
 
 ## 실행 방법
 
+새 서버 PC에서는 MySQL을 그 PC 안에서만 접속되게 합니다. MySQL과 Spring Boot를 같은 PC에서 실행할 때의 설정입니다. `C:\ProgramData\MySQL\MySQL Server 8.0\my.ini`의 `[mysqld]` 아래에 다음을 넣고 MySQL을 다시 시작합니다.
+
+```ini
+bind-address=127.0.0.1
+mysqlx-bind-address=127.0.0.1
+```
+
 처음 받은 PC에서는 `secrets.h.example`과 `application-secret.example.yaml`을 복사해 `secrets.h`, `application-secret.yaml`을 만들고 값을 채웁니다.
 
 1. MySQL과 Mosquitto를 켭니다. Mosquitto는 나중에 켜도 자동으로 연결되지만, MySQL은 먼저 켜져 있어야 합니다.
@@ -86,4 +96,4 @@ ESP32가 연결되지 않으면 서버 PC의 Wi-Fi IP가 `main.c`의 `BROKER_URI
 
 jar에는 DB 비밀번호 파일이 들어가므로 외부에 공유하지 마세요.
 
-DB 테이블을 바꿀 때는 `src/main/resources/db/migration`에 `V6__설명.sql`처럼 새 파일을 추가합니다. 이미 적용된 파일은 고치지 않습니다.
+DB 테이블을 바꿀 때는 `src/main/resources/db/migration`에 `V8__설명.sql`처럼 새 파일을 추가합니다. 이미 적용된 파일은 고치지 않습니다.
