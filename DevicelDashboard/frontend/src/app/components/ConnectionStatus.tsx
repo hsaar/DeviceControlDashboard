@@ -57,6 +57,12 @@ export default function ConnectionStatus({ health, boardIds, hiddenIds }: Connec
       help: '서버 PC에서 Mosquitto가 실행 중인지 확인하세요. 연결될 때까지 모든 보드의 상태를 알 수 없습니다.',
     });
   }
+  if (health?.backupFailed) {
+    problems.push({
+      title: 'DB 백업에 실패했습니다',
+      help: '1시간마다 다시 시도합니다. 계속되면 서버 PC의 백업 폴더와 application.yaml의 backup 설정을 확인하세요.',
+    });
+  }
   if (lostBoards.length > 0) {
     problems.push({
       title: `ESP32 ${lostBoards.join(', ')} 보드가 끊겼습니다`,

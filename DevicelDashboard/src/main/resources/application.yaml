@@ -34,3 +34,8 @@ power-on:
 
 log:
   retention-days: 365  # PC 기록 보관 기간. 지난 기록은 하루에 한 번 지우며 되돌릴 수 없음
+
+backup:
+  dir: ${user.home}/pc_control_backup  # DB 백업을 저장할 폴더. 다른 드라이브로 바꾸면 디스크 고장에도 안전함
+  keep-days: 30
+  mysqldump: C:/Program Files/MySQL/MySQL Server 8.0/bin/mysqldump.exe  # MySQL을 다른 곳에 설치했으면 수정

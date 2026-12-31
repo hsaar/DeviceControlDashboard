@@ -137,6 +137,7 @@ export type BoardState = 'ONLINE' | 'OFFLINE' | 'UNKNOWN';
 export interface Health {
   dbConnected: boolean;
   mqttConnected: boolean;
+  backupFailed: boolean;
   boards: Record<number, BoardState>;
 }
 
