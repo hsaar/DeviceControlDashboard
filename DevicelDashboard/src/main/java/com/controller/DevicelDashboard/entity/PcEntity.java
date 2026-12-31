@@ -37,4 +37,7 @@ public class PcEntity {
 
     @Column(name = "is_protected", nullable = false)
     private boolean protectedPc; // true면 여러 대를 한 번에 끄는 명령에서 제외한다.
+
+    @Column(name = "auto_mode", nullable = false)
+    private boolean autoMode; // true면 예약에 따라 켜고 끈다.
 }

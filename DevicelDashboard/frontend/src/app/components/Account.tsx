@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
-import { Account as User, changePassword, createUser, deleteUser, fetchUsers, resetPassword, Role } from '../api';
+import {
+  Account as User,
+  ACCOUNT_LOG_PAGE,
+  AccountLog,
+  changePassword,
+  changeRole,
+  createUser,
+  deleteUser,
+  fetchAccountLogs,
+  fetchUsers,
+  resetPassword,
+  Role,
+} from '../api';
 import { ErrorText, Field, messageOf, MIN_PASSWORD } from './Field';
 import { Button } from './ui/button';
 import { Card, CardContent } from './ui/card';
@@ -18,6 +30,7 @@ import {
 } from './ui/alert-dialog';
 
 export const ROLE_NAME: Record<Role, string> = { ADMIN: '관리자', VIEWER: '조회용' };
+const TO_ROLE: Record<Role, string> = { ADMIN: '관리자로', VIEWER: '조회용으로' };
 
 /** 내 비밀번호 변경. 관리자는 다른 계정도 관리한다. */
 export default function Account({ username, isAdmin }: { username: string; isAdmin: boolean }) {
@@ -89,11 +102,16 @@ function MyPassword() {
 
 function Users({ me }: { me: string }) {
   const [users, setUsers] = useState<User[] | null>(null);
+  const [logs, setLogs] = useState<AccountLog[]>([]);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setUsers(await fetchUsers());
+      const [nextUsers, nextLogs] = await Promise.all([fetchUsers(), fetchAccountLogs()]);
+      setUsers(nextUsers);
+      setLogs(nextLogs);
+      setHasMore(nextLogs.length === ACCOUNT_LOG_PAGE);
       setError(null);
     } catch (e) {
       setError(messageOf(e));
@@ -104,7 +122,19 @@ function Users({ me }: { me: string }) {
     load();
   }, [load]);
 
+  const loadMore = async () => {
+    try {
+      const older = await fetchAccountLogs(logs[logs.length - 1].id);
+      setLogs([...logs, ...older]);
+      setHasMore(older.length === ACCOUNT_LOG_PAGE);
+      setError(null);
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  };
+
   return (
+    <>
     <Card>
       <CardContent className="py-6">
         <h2 className="text-xl font-bold text-gray-900">계정 관리</h2>
@@ -118,7 +148,41 @@ function Users({ me }: { me: string }) {
         <NewUser reload={load} />
       </CardContent>
     </Card>
+    <Card>
+      <CardContent className="py-6">
+        <h2 className="mb-2 text-xl font-bold text-gray-900">계정 변경 기록</h2>
+        {logs.length === 0 && <p className="text-sm text-gray-600">아직 기록이 없습니다.</p>}
+        <ul className="divide-y divide-gray-100 text-sm">
+          {logs.map(log => (
+            <li key={log.id} className="flex flex-wrap gap-x-4 py-2">
+              <span className="text-gray-600">{log.createdAt.slice(0, 19).replace('T', ' ')}</span>
+              <span className="min-w-0 break-words text-gray-900">{describe(log)}</span>
+            </li>
+          ))}
+        </ul>
+        {hasMore && (
+          <Button variant="outline" size="sm" className="mt-3" onClick={loadMore}>
+            이전 기록 더 보기
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+    </>
   );
+}
+
+function describe({ actor, target, action, role }: AccountLog): string {
+  const roleName = role && ROLE_NAME[role];
+  switch (action) {
+    case 'CREATE':
+      return actor === target ? `${target}: 첫 관리자 계정 생성` : `${actor}: ${target} 계정 추가 (${roleName})`;
+    case 'DELETE':
+      return `${actor}: ${target} 계정 삭제`;
+    case 'ROLE':
+      return `${actor}: ${target} 권한을 ${role && TO_ROLE[role]} 변경`;
+    case 'PASSWORD':
+      return actor === target ? `${actor}: 내 비밀번호 변경` : `${actor}: ${target} 비밀번호 재설정`;
+  }
 }
 
 function UserRow({ user, isMe, reload }: { user: User; isMe: boolean; reload: () => Promise<void> }) {
@@ -138,12 +202,15 @@ function UserRow({ user, isMe, reload }: { user: User; isMe: boolean; reload: ()
     }
   };
 
+  const otherRole: Role = user.role === 'ADMIN' ? 'VIEWER' : 'ADMIN';
+
   const reset = (e: React.FormEvent) => {
     e.preventDefault();
     run(() => resetPassword(user.id, password), () => {
       setPassword('');
       setEditing(false);
       setMessage('비밀번호를 바꿨습니다.');
+      reload();
     });
   };
 
@@ -158,7 +225,29 @@ function UserRow({ user, isMe, reload }: { user: User; isMe: boolean; reload: ()
           </span>
         </span>
         {!isMe && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="outline" size="sm">권한 변경</Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{user.username} 계정의 권한을 {TO_ROLE[otherRole]} 바꿀까요?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {otherRole === 'ADMIN'
+                      ? 'PC 제어, 설정 변경, 계정 관리를 할 수 있게 됩니다.'
+                      : '상태와 기록만 볼 수 있게 됩니다.'}{' '}
+                    이 계정으로 로그인한 화면은 바로 로그아웃됩니다.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>취소</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => run(() => changeRole(user.id, otherRole), reload)}>
+                    변경
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
             <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>
               비밀번호 재설정
             </Button>

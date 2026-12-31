@@ -3,6 +3,7 @@ import { ChannelData } from '../App';
 import { Wifi, WifiOff } from 'lucide-react';
 import { Pc, PcCommand } from '../api';
 import BulkControls from './BulkControls';
+import DeviceFilter, { FilterState, matches } from './DeviceFilter';
 import LiveLogs from './LiveLogs';
 import PcSquare, { PcLegend } from './PcSquare';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
@@ -13,10 +14,16 @@ interface DashboardProps {
   isAdmin: boolean;
   offline: boolean;
   sendBulk: (targets: Pc[], cmd: PcCommand) => void;
+  filterState: FilterState;
 }
 
-export default function Dashboard({ channels, isAdmin, offline, sendBulk }: DashboardProps) {
-  const deviceCount = channels.reduce((sum, c) => sum + c.devices.length, 0);
+export default function Dashboard({ channels, isAdmin, offline, sendBulk, filterState }: DashboardProps) {
+  const devices = channels.flatMap(c => c.devices);
+
+  const { filter, setFilter, query, setQuery } = filterState;
+  const found = devices.filter(d => matches(d, filter, query));
+  const isFiltered = filter !== null || query.trim() !== '';
+  const shown = isFiltered ? channels.filter(c => found.some(d => d.groupNo === c.id)) : channels;
 
   const getChannelStatus = (channel: ChannelData) => {
     const onDevices = channel.devices.filter(d => d.isOn).length;
@@ -33,7 +40,7 @@ export default function Dashboard({ channels, isAdmin, offline, sendBulk }: Dash
                 ESP32 Device Controller
               </h1>
               <p className="text-gray-600">
-                {channels.length} Channels · {deviceCount} Devices
+                {channels.length} Channels · {devices.length} Devices
               </p>
             </div>
             <nav className="flex flex-col items-end gap-2 md:flex-row md:gap-4">
@@ -45,6 +52,12 @@ export default function Dashboard({ channels, isAdmin, offline, sendBulk }: Dash
                   설정
                 </Link>
               )}
+              <Link
+                to="/schedules"
+                className="text-xs md:text-sm text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+              >
+                자동 예약
+              </Link>
               <Link
                 to="/logs"
                 className="text-xs md:text-sm text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
@@ -65,7 +78,7 @@ export default function Dashboard({ channels, isAdmin, offline, sendBulk }: Dash
           <div className="mb-6">
             <BulkControls
               scope="모든 채널"
-              devices={channels.flatMap(c => c.devices)}
+              devices={devices}
               offline={offline}
               sendBulk={sendBulk}
             />
@@ -79,13 +92,26 @@ export default function Dashboard({ channels, isAdmin, offline, sendBulk }: Dash
         )}
 
         {channels.length > 0 && (
-          <div className="mb-4">
-            <PcLegend />
-          </div>
+          <DeviceFilter devices={devices} {...filterState} />
+        )}
+
+        {isFiltered && channels.length > 0 && (
+          <p role="status" className="mb-4 text-sm text-gray-700">
+            {found.length > 0 ? `PC ${found.length}대를 찾았습니다.` : '조건에 맞는 PC가 없습니다.'}{' '}
+            <button
+              className="text-sm font-semibold text-blue-600 hover:underline"
+              onClick={() => {
+                setFilter(null);
+                setQuery('');
+              }}
+            >
+              모두 보기
+            </button>
+          </p>
         )}
 
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          {channels.map(channel => {
+          {shown.map(channel => {
             const { onDevices, totalDevices } = getChannelStatus(channel);
             const allOn = onDevices === totalDevices;
             const allOff = onDevices === 0;
@@ -100,18 +126,19 @@ export default function Dashboard({ channels, isAdmin, offline, sendBulk }: Dash
               >
                 <Card className="h-full cursor-pointer hover:shadow-lg transition-shadow">
                   <CardHeader className="pb-3">
-                    <p className="truncate text-sm font-medium text-gray-600" title={channel.name}>
-                      {channel.name}
-                    </p>
-                    <div className="flex items-center justify-between">
+                    <div className="flex min-w-0 items-center justify-between gap-2">
                       <CardTitle className="text-xl">
                         CH{channel.id}
                       </CardTitle>
+                      {/* 직접 정한 이름만 보여 준다. 기본 이름은 CH 번호와 같은 뜻이다. */}
+                      <span className="min-w-0 flex-1 truncate text-sm text-gray-600" title={channel.name}>
+                        {channel.name !== `채널 ${channel.id}` && channel.name}
+                      </span>
                       {allOff ? (
-                        <WifiOff className={`h-5 w-5 ${boardOffline ? 'text-red-500' : 'text-gray-400'}`} />
+                        <WifiOff className={`h-5 w-5 shrink-0 ${boardOffline ? 'text-red-500' : 'text-gray-400'}`} />
                       ) : (
                         <Wifi
-                          className={`h-5 w-5 ${
+                          className={`h-5 w-5 shrink-0 ${
                             allOn ? 'text-green-500' : 'text-yellow-500'
                           }`}
                         />
@@ -143,7 +170,11 @@ export default function Dashboard({ channels, isAdmin, offline, sendBulk }: Dash
 
                       <div className="grid grid-cols-4 gap-1">
                         {channel.slots.map(device => (
-                          <PcSquare key={device.id} device={device} className="h-8" />
+                          <PcSquare
+                            key={device.id}
+                            device={device}
+                            className={`h-8 ${isFiltered && !matches(device, filter, query) ? 'opacity-20' : ''}`}
+                          />
                         ))}
                       </div>
 
@@ -157,6 +188,12 @@ export default function Dashboard({ channels, isAdmin, offline, sendBulk }: Dash
             );
           })}
         </div>
+
+        {channels.length > 0 && (
+          <div className="mt-4">
+            <PcLegend />
+          </div>
+        )}
 
         <LiveLogs />
       </div>

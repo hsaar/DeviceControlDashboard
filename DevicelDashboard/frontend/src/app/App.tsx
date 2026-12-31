@@ -4,8 +4,10 @@ import Account, { ROLE_NAME } from './components/Account';
 import AuthForm from './components/AuthForm';
 import { messageOf } from './components/Field';
 import Dashboard from './components/Dashboard';
+import { useFilter } from './components/DeviceFilter';
 import ChannelControl from './components/ChannelControl';
 import ChannelMatrix from './components/ChannelMatrix';
+import Schedules from './components/Schedules';
 import Settings from './components/Settings';
 import Logs from './components/Logs';
 import ConnectionStatus from './components/ConnectionStatus';
@@ -72,6 +74,7 @@ function App() {
 
 function Main({ username, role, reloadMe }: { username: string; role: Role; reloadMe: () => Promise<void> }) {
   const { pcs, health, notice, clearNotice, pending, failed, send, sendBulk, cancelQueue, refresh } = usePcs();
+  const filterState = useFilter();
   // 서버나 MySQL이 끊기면 목록이 옛날 값이므로 제어를 막는다.
   const offline = !health?.dbConnected;
   const isAdmin = role === 'ADMIN';
@@ -122,8 +125,12 @@ function Main({ username, role, reloadMe }: { username: string; role: Role; relo
         </div>
       ) : (
         <Routes>
-          <Route path="/" element={<Dashboard channels={channels} isAdmin={isAdmin} offline={offline} sendBulk={sendBulk} />} />
+          <Route path="/" element={<Dashboard channels={channels} isAdmin={isAdmin} offline={offline} sendBulk={sendBulk} filterState={filterState} />} />
           <Route path="/matrix" element={<ChannelMatrix channels={channels} />} />
+          <Route
+            path="/schedules"
+            element={<Schedules channels={channels} isAdmin={isAdmin} offline={offline} refresh={refresh} />}
+          />
           <Route path="/logs" element={<Logs channels={allChannels} />} />
           <Route
             path="/settings"
@@ -133,7 +140,7 @@ function Main({ username, role, reloadMe }: { username: string; role: Role; relo
           />
           <Route
             path="/channel/:id"
-            element={<ChannelControl channels={channels} isAdmin={isAdmin} offline={offline} send={send} sendBulk={sendBulk} />}
+            element={<ChannelControl channels={channels} isAdmin={isAdmin} offline={offline} send={send} sendBulk={sendBulk} refresh={refresh} />}
           />
           <Route path="/account" element={<Account username={username} isAdmin={isAdmin} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

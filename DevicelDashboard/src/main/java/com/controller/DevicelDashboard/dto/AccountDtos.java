@@ -22,6 +22,9 @@ public final class AccountDtos {
                           @NotNull(message = "권한을 선택하세요.") Role role) {
     }
 
+    public record ChangeRole(@NotNull(message = "권한을 선택하세요.") Role role) {
+    }
+
     public record ResetPassword(@NotNull(message = "비밀번호를 입력하세요.") String password) {
     }
 

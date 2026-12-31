@@ -2,10 +2,10 @@ import { Link, useParams, useNavigate } from 'react-router';
 import { ChannelData, Device } from '../App';
 import { Pc, PcCommand } from '../api';
 import { ArrowLeft, Power, Clock, ShieldCheck, XCircle } from 'lucide-react';
+import AutoSwitch from './AutoSwitch';
 import BulkControls from './BulkControls';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Switch } from './ui/switch';
 import { Badge } from './ui/badge';
 import {
   AlertDialog,
@@ -26,6 +26,7 @@ interface ChannelControlProps {
   offline: boolean;
   send: (pc: Pc, cmd: PcCommand) => void;
   sendBulk: (targets: Pc[], cmd: PcCommand) => void;
+  refresh: () => Promise<void>;
 }
 
 export default function ChannelControl({
@@ -34,6 +35,7 @@ export default function ChannelControl({
   offline,
   send,
   sendBulk,
+  refresh,
 }: ChannelControlProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -161,11 +163,11 @@ export default function ChannelControl({
                         AUTO MODE
                       </p>
                       <p className="text-xs font-medium text-gray-600">
-                        준비 중인 기능입니다
+                        {device.protectedPc ? '예약 시각에 켭니다 (보호 PC라 끄지 않음)' : '예약에 따라 켜고 끕니다'}
                       </p>
                     </div>
                   </div>
-                  <Switch checked={false} disabled aria-label="Auto mode (준비 중)" />
+                  <AutoSwitch device={device} disabled={!isAdmin || offline} refresh={refresh} />
                 </div>
 
                 {/* Power Toggle */}

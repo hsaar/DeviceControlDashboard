@@ -7,6 +7,7 @@ import com.controller.DevicelDashboard.dto.PcLogPageDto;
 import com.controller.DevicelDashboard.entity.PcLogEntity;
 import com.controller.DevicelDashboard.repository.PcLogRepository;
 import com.controller.DevicelDashboard.repository.PcRepository;
+import com.controller.DevicelDashboard.service.LogCleaner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,8 @@ class LogSearchTest {
 	private PcLogRepository logs;
 	@Autowired
 	private PcRepository pcs;
+	@Autowired
+	private LogCleaner cleaner;
 
 	private void save(Long pcId, String type, String value, LocalDateTime at) {
 		logs.save(new PcLogEntity(null, pcId, type, value, at, null));
@@ -70,6 +73,19 @@ class LogSearchTest {
 		assertEquals(List.of("FORCE_OFF", "ON"), values(controller.search(null, null, LogType.CMD, null, null, 0)));
 		assertEquals(2, controller.search(null, null, null, DAY, DAY, 0).totalCount());
 		assertEquals(2, controller.search(null, null, null, DAY.plusDays(1), null, 0).totalCount());
+	}
+
+	@Test
+	void deletesOnlyLogsOlderThanAYear() {
+		logs.deleteAll();
+		LocalDateTime now = LocalDateTime.now();
+		save(1L, "STATUS", "ON", now.minusDays(366));
+		save(1L, "STATUS", "OFF", now.minusDays(364));
+		save(1L, "CMD", "ON", now);
+		cleaner.deleteOldLogs();
+		assertEquals(List.of("ON", "OFF"), logs.findAll().stream()
+				.sorted((a, b) -> b.getId().compareTo(a.getId())).map(PcLogEntity::getValue).toList());
+		assertThrows(IllegalArgumentException.class, () -> new LogCleaner(logs, 0));
 	}
 
 	@Test

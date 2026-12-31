@@ -18,7 +18,7 @@ export default function ChannelMatrix({ channels }: ChannelMatrixProps) {
               Auto On 디바이스 Control
             </h1>
             <p className="mt-1 text-sm text-gray-600">
-              각 채널별 디바이스 ON/OFF 상태를 한눈에 확인하세요. AUTO MODE는 준비 중입니다.
+              각 채널별 디바이스 ON/OFF 상태를 한눈에 확인하세요. AUTO MODE의 진한 칸은 자동 예약을 따르는 PC입니다.
             </p>
           </div>
           <Button asChild variant="outline" size="sm">
@@ -63,8 +63,8 @@ export default function ChannelMatrix({ channels }: ChannelMatrixProps) {
                     {channel.slots.map(device => (
                       <div
                         key={device.id}
-                        className={`h-6 w-6 rounded border border-gray-300 ${device.enabled ? 'bg-white' : 'border-dashed'}`}
-                        title={`${device.name}: ${device.enabled ? 'AUTO 준비 중' : '숨김'}`}
+                        className={`h-6 w-6 rounded border border-gray-300 ${!device.enabled ? 'border-dashed' : device.autoMode ? 'border-gray-800 bg-gray-800' : 'bg-white'}`}
+                        title={`${device.name}: ${!device.enabled ? '숨김' : device.autoMode ? 'AUTO 켜짐' : 'AUTO 꺼짐'}`}
                       />
                     ))}
                   </div>

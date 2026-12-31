@@ -78,7 +78,7 @@ export default function Logs({ channels }: { channels: ChannelData[] }) {
             </Button>
           </div>
           <p className="mt-1 text-sm text-gray-600">
-            "명령"은 ESP32로 보낸 기록이고, "상태"는 PC가 실제로 켜지거나 꺼진 기록입니다.
+            "명령"은 ESP32로 보낸 기록이고, "상태"는 PC가 실제로 켜지거나 꺼진 기록입니다. 1년이 지난 기록은 자동으로 지워집니다.
           </p>
         </div>
 

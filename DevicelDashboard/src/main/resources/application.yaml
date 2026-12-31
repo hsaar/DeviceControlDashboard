@@ -31,3 +31,6 @@ mqtt:
 
 power-on:
   interval-ms: 3000  # 전체 켜기에서 PC 한 대씩 켜는 간격 (순차 부팅)
+
+log:
+  retention-days: 365  # PC 기록 보관 기간. 지난 기록은 하루에 한 번 지우며 되돌릴 수 없음

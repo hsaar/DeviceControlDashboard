@@ -15,11 +15,11 @@ public class SettingsController {
 
     private final SettingsService settings;
 
-    // PC 이름, 사용 여부, 보호 여부: PATCH http://localhost:8080/api/pcs/1  {"name": "회의실 PC", "enabled": true}
+    // PC 이름, 사용 여부, 보호 여부, 자동 예약: PATCH http://localhost:8080/api/pcs/1  {"name": "회의실 PC", "enabled": true}
     @PatchMapping("/pcs/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void updatePc(@PathVariable long id, @Valid @RequestBody PcSettingsDto request) {
-        settings.updatePc(id, request.name(), request.enabled(), request.protectedPc());
+        settings.updatePc(id, request.name(), request.enabled(), request.protectedPc(), request.autoMode());
     }
 
     // 채널 이름, 모든 PC의 사용 여부: PATCH http://localhost:8080/api/channels/1  {"name": "2층 사무실"}

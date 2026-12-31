@@ -1,6 +1,7 @@
 package com.controller.DevicelDashboard.controller;
 
 import com.controller.DevicelDashboard.dto.AccountDtos.*;
+import com.controller.DevicelDashboard.entity.AccountLogEntity;
 import com.controller.DevicelDashboard.entity.UserEntity.Role;
 import com.controller.DevicelDashboard.service.AccountService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -56,14 +57,27 @@ public class AccountController {
 
     @PostMapping("/users")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void createUser(@Valid @RequestBody NewUser body) {
-        accounts.create(body.username(), body.password(), body.role());
+    public void createUser(@Valid @RequestBody NewUser body, Authentication auth) {
+        accounts.create(body.username(), body.password(), body.role(), auth.getName());
+    }
+
+    // 계정 변경 기록 20개(최신순). beforeId를 주면 그보다 이전 기록을 준다.
+    @GetMapping("/users/logs")
+    public List<AccountLogEntity> logs(@RequestParam(defaultValue = "" + Long.MAX_VALUE) long beforeId) {
+        return accounts.logs(beforeId);
+    }
+
+    @PutMapping("/users/{id}/role")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeRole(@PathVariable long id, @Valid @RequestBody ChangeRole body, Authentication auth) {
+        accounts.changeRole(id, body.role(), auth.getName());
     }
 
     @PutMapping("/users/{id}/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void resetPassword(@PathVariable long id, @Valid @RequestBody ResetPassword body, HttpServletRequest request) {
-        accounts.resetPassword(id, body.password(), sessionId(request));
+    public void resetPassword(@PathVariable long id, @Valid @RequestBody ResetPassword body, Authentication auth,
+                              HttpServletRequest request) {
+        accounts.resetPassword(id, body.password(), auth.getName(), sessionId(request));
     }
 
     @DeleteMapping("/users/{id}")

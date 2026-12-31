@@ -32,7 +32,7 @@ class BoardStatusTest {
     private final PcService service = new PcService(pcs, logs, mock(ChannelRepository.class), client, boards,
             new PowerOnQueue(60_000));
     private final MqttMessageHandler handler = new MqttMessageHandler(service, boards);
-    private final PcEntity pc = new PcEntity(1L, 1, 1, "PC 1", "ON", LocalDateTime.now(), true, false);
+    private final PcEntity pc = new PcEntity(1L, 1, 1, "PC 1", "ON", LocalDateTime.now(), true, false, false);
 
     @BeforeEach
     void setUp() {
@@ -77,11 +77,11 @@ class BoardStatusTest {
 
     @Test
     void bulkCommandSkipsProtectedAndUnsuitablePcs() throws Exception {
-        PcEntity protectedPc = new PcEntity(2L, 1, 2, "PC 2", "ON", null, true, true);
-        PcEntity off = new PcEntity(3L, 1, 3, "PC 3", "OFF", null, true, false);
-        PcEntity unknown = new PcEntity(4L, 1, 4, "PC 4", "UNKNOWN", null, true, false);
-        PcEntity otherBoard = new PcEntity(5L, 2, 1, "PC 5", "ON", null, true, false);
-        PcEntity hidden = new PcEntity(6L, 1, 5, "PC 6", "ON", null, false, false);
+        PcEntity protectedPc = new PcEntity(2L, 1, 2, "PC 2", "ON", null, true, true, false);
+        PcEntity off = new PcEntity(3L, 1, 3, "PC 3", "OFF", null, true, false, false);
+        PcEntity unknown = new PcEntity(4L, 1, 4, "PC 4", "UNKNOWN", null, true, false, false);
+        PcEntity otherBoard = new PcEntity(5L, 2, 1, "PC 5", "ON", null, true, false, false);
+        PcEntity hidden = new PcEntity(6L, 1, 5, "PC 6", "ON", null, false, false, false);
         List<Long> ids = List.of(1L, 2L, 3L, 4L, 5L, 6L);
         when(pcs.findAllById(ids)).thenReturn(List.of(pc, protectedPc, off, unknown, otherBoard, hidden));
         receive("pc/group1/bridge/status", "ONLINE");
@@ -98,8 +98,8 @@ class BoardStatusTest {
 
     @Test
     void turnsOnOneByOneAndOffCancelsWaitingPcs() throws Exception {
-        PcEntity a = new PcEntity(2L, 1, 2, "PC 2", "OFF", null, true, false);
-        PcEntity b = new PcEntity(3L, 1, 3, "PC 3", "OFF", null, true, false);
+        PcEntity a = new PcEntity(2L, 1, 2, "PC 2", "OFF", null, true, false, false);
+        PcEntity b = new PcEntity(3L, 1, 3, "PC 3", "OFF", null, true, false, false);
         when(pcs.findAllById(any())).thenReturn(List.of(a, b));
         when(pcs.findById(2L)).thenReturn(Optional.of(a));
         when(pcs.findById(3L)).thenReturn(Optional.of(b));
@@ -122,7 +122,7 @@ class BoardStatusTest {
     void waitingPcIsCheckedAgainBeforeSending() throws Exception {
         PowerOnQueue queue = new PowerOnQueue(0);
         PcService fast = new PcService(pcs, logs, mock(ChannelRepository.class), client, boards, queue);
-        PcEntity a = new PcEntity(2L, 1, 2, "PC 2", "OFF", null, true, false);
+        PcEntity a = new PcEntity(2L, 1, 2, "PC 2", "OFF", null, true, false, false);
         when(pcs.findAllById(any())).thenReturn(List.of(a));
         when(pcs.findById(2L)).thenReturn(Optional.of(a));
         receive("pc/group1/bridge/status", "ONLINE");
@@ -140,7 +140,7 @@ class BoardStatusTest {
 
     @Test
     void bulkCommandStopsAfterSendFailure() throws Exception {
-        PcEntity second = new PcEntity(2L, 1, 2, "PC 2", "ON", null, true, false);
+        PcEntity second = new PcEntity(2L, 1, 2, "PC 2", "ON", null, true, false, false);
         when(pcs.findAllById(List.of(1L, 2L))).thenReturn(List.of(pc, second));
         receive("pc/group1/bridge/status", "ONLINE");
         doThrow(new MqttException(0)).when(client).publish(anyString(), any(byte[].class), anyInt(), anyBoolean());

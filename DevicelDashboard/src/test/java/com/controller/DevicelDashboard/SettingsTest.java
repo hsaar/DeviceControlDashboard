@@ -39,20 +39,20 @@ class SettingsTest {
 	@Test
 	void changesOnlyGivenPcValues() {
 		long id = pc(1, 1).getId();
-		settings.updatePc(id, " 회의실 PC ", null, null);
+		settings.updatePc(id, " 회의실 PC ", null, null, null);
 		assertEquals("회의실 PC", shown(1, 1).name());
 		assertTrue(shown(1, 1).enabled());
-		settings.updatePc(id, null, false, null);
+		settings.updatePc(id, null, false, null, null);
 		service.updateStatusFromEsp32(1, 1, "ON");
 		assertEquals("회의실 PC", shown(1, 1).name());
 		assertFalse(shown(1, 1).enabled());
-		assertThrows(ResponseStatusException.class, () -> settings.updatePc(id, " ", null, null));
-		assertThrows(ResponseStatusException.class, () -> settings.updatePc(9999, "x", null, null));
+		assertThrows(ResponseStatusException.class, () -> settings.updatePc(id, " ", null, null, null));
+		assertThrows(ResponseStatusException.class, () -> settings.updatePc(9999, "x", null, null, null));
 	}
 
 	@Test
 	void refusesCommandToHiddenPc() {
-		settings.updatePc(pc(1, 2).getId(), null, false, null);
+		settings.updatePc(pc(1, 2).getId(), null, false, null, null);
 		ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.sendCommand(1, 2, "ON", "tester"));
 		assertEquals(409, e.getStatusCode().value());
 	}
@@ -86,7 +86,7 @@ class SettingsTest {
 	@Test
 	void savesProtection() {
 		assertFalse(shown(5, 1).protectedPc());
-		settings.updatePc(pc(5, 1).getId(), null, null, true);
+		settings.updatePc(pc(5, 1).getId(), null, null, true, null);
 		assertTrue(shown(5, 1).protectedPc());
 		assertTrue(shown(5, 1).enabled());
 	}

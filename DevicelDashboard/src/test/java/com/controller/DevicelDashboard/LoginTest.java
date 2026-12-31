@@ -131,4 +131,48 @@ class LoginTest {
 		}
 		assertEquals(429, send(login("boss", "test-pass-1")));
 	}
+
+	@Test
+	void changesRoleAndRecordsAccountChanges() throws Exception {
+		MockHttpSession admin = admin();
+		assertEquals(204, send(json(post("/api/users"), "{\"username\":\"guest\",\"password\":\"test-pass-2\",\"role\":\"VIEWER\"}").session(admin)));
+		MockHttpSession guest = session("guest", "test-pass-2");
+		long id = users.findByUsername("guest").orElseThrow().getId();
+		long self = users.findByUsername("boss").orElseThrow().getId();
+		String toAdmin = "{\"role\":\"ADMIN\"}";
+
+		// 조회용 계정은 자기 권한을 올리거나 기록을 볼 수 없다.
+		assertEquals(403, send(json(put("/api/users/" + id + "/role"), toAdmin).session(guest)));
+		assertEquals(403, send(get("/api/users/logs").session(guest)));
+		assertEquals(400, send(json(put("/api/users/" + self + "/role"), "{\"role\":\"VIEWER\"}").session(admin)));
+		assertEquals(400, send(json(put("/api/users/" + id + "/role"), "{}").session(admin)));
+
+		assertEquals(204, send(json(put("/api/users/" + id + "/role"), toAdmin).session(admin)));
+		assertEquals(401, send(get("/api/pcs").session(guest)));
+		guest = session("guest", "test-pass-2");
+		assertEquals(200, send(get("/api/users").session(guest)));
+
+		assertEquals(204, send(json(put("/api/users/" + id + "/password"), "{\"password\":\"test-pass-4\"}").session(admin)));
+		assertEquals(204, send(delete("/api/users/" + id).with(csrf()).session(admin)));
+		String body = mvc.perform(get("/api/users/logs").session(admin))
+				.andExpect(jsonPath("$[0].action").value("DELETE"))
+				.andExpect(jsonPath("$[0].actor").value("boss"))
+				.andExpect(jsonPath("$[0].target").value("guest"))
+				.andExpect(jsonPath("$[1].action").value("PASSWORD"))
+				.andExpect(jsonPath("$[2].action").value("ROLE"))
+				.andExpect(jsonPath("$[2].role").value("ADMIN"))
+				.andExpect(jsonPath("$[3].action").value("CREATE"))
+				.andReturn().getResponse().getContentAsString();
+		assertFalse(body.contains("test-pass"));
+	}
+
+	@Test
+	void neverReturnsPasswordOrHash() throws Exception {
+		MockHttpSession admin = admin();
+		for (String url : new String[]{"/api/me", "/api/users", "/api/users/logs", "/api/logs"}) {
+			String body = mvc.perform(get(url).session(admin)).andExpect(status().isOk())
+					.andReturn().getResponse().getContentAsString().toLowerCase();
+			assertFalse(body.contains("bcrypt") || body.contains("hash") || body.contains("test-pass"), url);
+		}
+	}
 }

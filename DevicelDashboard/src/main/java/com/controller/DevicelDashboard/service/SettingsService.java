@@ -20,7 +20,7 @@ public class SettingsService {
     private final ChannelRepository channels;
 
     @Transactional
-    public void updatePc(long id, String name, Boolean enabled, Boolean protectedPc) {
+    public void updatePc(long id, String name, Boolean enabled, Boolean protectedPc, Boolean autoMode) {
         PcEntity pc = pcs.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 PC입니다."));
         if (name != null) {
@@ -34,6 +34,9 @@ public class SettingsService {
         }
         if (protectedPc != null) {
             pc.setProtectedPc(protectedPc);
+        }
+        if (autoMode != null) {
+            pc.setAutoMode(autoMode);
         }
     }
 

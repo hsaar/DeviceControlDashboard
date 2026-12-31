@@ -16,6 +16,8 @@ export interface Pc {
   enabled: boolean;
   /** true: 여러 대를 한 번에 끄는 명령에서 제외 */
   protectedPc: boolean;
+  /** true: 자동 예약에 따라 켜고 끔 */
+  autoMode: boolean;
   /** true: 전체 켜기의 순서를 기다리는 중 */
   queued: boolean;
 }
@@ -103,6 +105,26 @@ export async function resetPassword(id: number, password: string): Promise<void>
   await request('비밀번호 변경', `/api/users/${id}/password`, { method: 'PUT', body: { password } });
 }
 
+export async function changeRole(id: number, role: Role): Promise<void> {
+  await request('권한 변경', `/api/users/${id}/role`, { method: 'PUT', body: { role } });
+}
+
+/** 계정 변경 기록 한 줄. role은 추가하거나 권한을 바꿨을 때의 새 권한 */
+export interface AccountLog {
+  id: number;
+  actor: string;
+  target: string;
+  action: 'CREATE' | 'DELETE' | 'ROLE' | 'PASSWORD';
+  role: Role | null;
+  createdAt: string;
+}
+
+export const ACCOUNT_LOG_PAGE = 20;
+
+/** 최신 기록부터 20개. beforeId를 주면 그보다 이전 기록 */
+export const fetchAccountLogs = async (beforeId?: number): Promise<AccountLog[]> =>
+  (await request('계정 기록 조회', `/api/users/logs${beforeId ? `?beforeId=${beforeId}` : ''}`)).json();
+
 export async function deleteUser(id: number): Promise<void> {
   await request('계정 삭제', `/api/users/${id}`, { method: 'DELETE' });
 }
@@ -142,7 +164,7 @@ export async function cancelPowerOn(): Promise<number[]> {
 
 export async function updatePc(
   id: number,
-  changes: { name?: string; enabled?: boolean; protectedPc?: boolean },
+  changes: { name?: string; enabled?: boolean; protectedPc?: boolean; autoMode?: boolean },
 ): Promise<void> {
   await request('저장', `/api/pcs/${id}`, { method: 'PATCH', body: changes });
 }
@@ -150,6 +172,35 @@ export async function updatePc(
 /** 빈 이름을 보내면 기본 이름으로 돌아간다. enabled는 채널의 모든 PC에 적용된다. */
 export async function updateChannel(groupNo: number, changes: { name?: string; enabled?: boolean }): Promise<void> {
   await request('저장', `/api/channels/${groupNo}`, { method: 'PATCH', body: changes });
+}
+
+/** 자동 예약. groupNo가 null이면 모든 채널, days는 1(월)~7(일)을 이어 쓴 값("12345"은 평일) */
+export interface ScheduleInput {
+  groupNo: number | null;
+  days: string;
+  time: string;
+  cmd: 'ON' | 'OFF';
+  enabled: boolean;
+}
+
+export interface Schedule extends ScheduleInput {
+  id: number;
+  lastRunAt: string | null;
+  lastResult: string | null;
+}
+
+export const fetchSchedules = async (): Promise<Schedule[]> => (await request('예약 조회', '/api/schedules')).json();
+
+export async function createSchedule(schedule: ScheduleInput): Promise<void> {
+  await request('예약 추가', '/api/schedules', { method: 'POST', body: schedule });
+}
+
+export async function updateSchedule(id: number, schedule: ScheduleInput): Promise<void> {
+  await request('예약 저장', `/api/schedules/${id}`, { method: 'PUT', body: schedule });
+}
+
+export async function deleteSchedule(id: number): Promise<void> {
+  await request('예약 삭제', `/api/schedules/${id}`, { method: 'DELETE' });
 }
 
 export type LogType = 'STATUS' | 'CMD';

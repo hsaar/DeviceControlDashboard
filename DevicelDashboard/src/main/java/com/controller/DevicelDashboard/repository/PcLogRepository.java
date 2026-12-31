@@ -5,8 +5,10 @@ import com.controller.DevicelDashboard.entity.PcLogEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
@@ -27,4 +29,9 @@ public interface PcLogRepository extends JpaRepository<PcLogEntity, Long> {
     Page<PcLogDto> search(@Param("groupNo") Integer groupNo, @Param("pcNo") Integer pcNo,
                           @Param("type") String type, @Param("from") LocalDateTime from,
                           @Param("until") LocalDateTime until, Pageable pageable);
+
+    @Transactional
+    @Modifying
+    @Query("delete from PcLogEntity l where l.createdAt < :time")
+    int deleteBefore(@Param("time") LocalDateTime time);
 }
