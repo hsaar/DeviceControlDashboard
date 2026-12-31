@@ -97,3 +97,13 @@ ESP32가 연결되지 않으면 서버 PC의 Wi-Fi IP가 `main.c`의 `BROKER_URI
 jar에는 DB 비밀번호 파일이 들어가므로 외부에 공유하지 마세요.
 
 DB 테이블을 바꿀 때는 `src/main/resources/db/migration`에 `V8__설명.sql`처럼 새 파일을 추가합니다. 이미 적용된 파일은 고치지 않습니다.
+
+### DB 백업과 복원
+
+서버가 켜져 있으면 하루에 한 번 `C:/Users/사용자이름/pc_control_backup/pc_control_날짜.sql`에 DB 전체를 저장하고 30일이 지난 파일은 지웁니다. 폴더와 보관 기간은 `application.yaml`의 `backup`에서 바꿉니다. 백업 파일에는 계정의 비밀번호 해시가 들어 있으므로 다른 사람에게 보내거나 GitHub에 올리지 마세요.
+
+복원하면 **지금 DB의 내용이 백업한 날의 내용으로 바뀝니다.** Spring Boot를 끄고, 지금 DB도 따로 백업한 뒤 PowerShell에서 실행하세요. 새 PC라면 먼저 빈 DB `pc_control`을 만듭니다. 경로에는 `/`를 씁니다.
+
+```powershell
+& "C:/Program Files/MySQL/MySQL Server 8.0/bin/mysql.exe" -u root -p --default-character-set=utf8mb4 pc_control -e "source C:/Users/사용자이름/pc_control_backup/pc_control_2027-01-01.sql"
+```
