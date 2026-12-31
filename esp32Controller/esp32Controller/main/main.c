@@ -10,7 +10,11 @@
 #include "nvs_flash.h"
 #include "driver/gpio.h"
 #include "mqtt_client.h"
-#include "secrets.h"   // WIFI_SSID, WIFI_PASSWORD (secrets.h.example 참고)
+#include "secrets.h"   // WIFI_SSID, WIFI_PASSWORD, MQTT_PASSWORD (secrets.h.example 참고)
+
+#ifndef MQTT_PASSWORD
+#define MQTT_PASSWORD       ""      // 비어 있으면 계정 없이 접속
+#endif
 
 // 1. 본인 Windows PC IP로 수정하세요 (Wi-Fi 정보는 secrets.h)
 #define BROKER_URI          "mqtt://192.168.0.18:1883"
@@ -24,12 +28,16 @@
 #define SENSE_SAMPLE_MS     20      // 감지 핀을 읽는 간격
 #define SENSE_STABLE_COUNT  5       // 같은 값이 연속 5번(100ms) 나와야 상태 변화로 인정
 #define COOLDOWN_MS         3000    // 상태가 안 바뀌었을 때 버튼을 다시 누르기까지의 대기
+#define KEEPALIVE_SEC       30      // 보드 전원이 끊기면 이 시간의 1.5배쯤 뒤에 끊김으로 표시됨
+#define RSSI_INTERVAL_MS    60000   // Wi-Fi 신호 세기를 보내는 간격
 
 // 토픽과 client_id는 GROUP_NO로 자동 생성됩니다.
 #define STR_(x)             #x
 #define STR(x)              STR_(x)
 #define TOPIC_GROUP         "pc/group" STR(GROUP_NO)
 #define TOPIC_BRIDGE_STATUS TOPIC_GROUP "/bridge/status"
+#define TOPIC_BRIDGE_RSSI   TOPIC_GROUP "/bridge/rssi"
+#define MQTT_USERNAME       "group" STR(GROUP_NO)   // Mosquitto의 aclfile이 이 이름으로 토픽을 제한함
 #define MQTT_CLIENT_ID      "esp32_group_" STR(GROUP_NO)
 #define PC_CHANNEL(pc_no, ctrl, sense) \
     { .id = pc_no, .ctrl_gpio = ctrl, .sense_gpio = sense, \
@@ -63,7 +71,8 @@ static pc_channel_t pcs[PC_COUNT] = {
 
 static const char *TAG = "MQTT_MULTI_PC";
 static esp_mqtt_client_handle_t mqtt_client = NULL;
-static bool mqtt_connected = false;
+static volatile bool mqtt_connected = false;
+static volatile bool rssi_due = false;  // 접속하면 바로 한 번 보낸다.
 
 static int read_sense_pin(int idx)
 {
@@ -129,6 +138,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             esp_mqtt_client_subscribe(mqtt_client, pcs[i].topic_cmd, 1);
             ESP_LOGI(TAG, "Subscribed to %s", pcs[i].topic_cmd);
         }
+        rssi_due = true;
         break;
 
     case MQTT_EVENT_DISCONNECTED:
@@ -175,6 +185,7 @@ static void mqtt_app_start(void)
     esp_mqtt_client_config_t mqtt_cfg = {
         .broker.address.uri = BROKER_URI,
         .credentials.client_id = MQTT_CLIENT_ID,
+        .session.keepalive = KEEPALIVE_SEC,
         .session.last_will = {
             .topic = TOPIC_BRIDGE_STATUS,
             .msg = "OFFLINE",
@@ -183,9 +194,30 @@ static void mqtt_app_start(void)
         },
     };
 
+    if (strlen(MQTT_PASSWORD) > 0) {
+        mqtt_cfg.credentials.username = MQTT_USERNAME;
+        mqtt_cfg.credentials.authentication.password = MQTT_PASSWORD;
+    }
+
     mqtt_client = esp_mqtt_client_init(&mqtt_cfg);
     esp_mqtt_client_register_event(mqtt_client, ESP_EVENT_ANY_ID, mqtt_event_handler, NULL);
     esp_mqtt_client_start(mqtt_client);
+}
+
+static void publish_rssi(void)
+{
+    static TickType_t last_sent = 0;
+    if (!mqtt_connected || (!rssi_due && xTaskGetTickCount() - last_sent < pdMS_TO_TICKS(RSSI_INTERVAL_MS))) {
+        return;
+    }
+    rssi_due = false;
+    last_sent = xTaskGetTickCount();
+    int rssi;
+    if (esp_wifi_sta_get_rssi(&rssi) == ESP_OK) {
+        char text[12];
+        snprintf(text, sizeof(text), "%d", rssi);
+        esp_mqtt_client_publish(mqtt_client, TOPIC_BRIDGE_RSSI, text, 0, 0, 0);
+    }
 }
 
 static void pc_state_monitor_task(void *pvParameters)
@@ -205,6 +237,7 @@ static void pc_state_monitor_task(void *pvParameters)
                 }
             }
         }
+        publish_rssi();
         vTaskDelay(pdMS_TO_TICKS(SENSE_SAMPLE_MS));
     }
 }
@@ -267,6 +300,6 @@ void app_main(void)
         pcs[i].last_state = read_sense_pin(i);
     }
 
-    xTaskCreate(pc_state_monitor_task, "pc_state_mon", 2048, NULL, 5, NULL);
+    xTaskCreate(pc_state_monitor_task, "pc_state_mon", 3072, NULL, 5, NULL);
     wifi_init_sta();
 }

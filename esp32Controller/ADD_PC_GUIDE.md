@@ -124,6 +124,27 @@ ESP32 GND와 PC GND는 서로 연결하지 않습니다.
 - **번호가 겹치는 보드가 있으면 안 됩니다.** 두 보드가 서로 연결을 끊고, 한 PC에 보낸 명령에 다른 PC가 반응할 수 있습니다.
 - 보드에 번호 스티커를 붙여 두고, 기존 보드에 다른 번호의 코드를 올리지 않게 주의하세요.
 
+### Mosquitto 비밀번호
+
+보드마다 계정과 비밀번호가 다릅니다. 계정 이름은 `group`에 보드 번호를 붙인 것이고, 펌웨어가 `GROUP_NO`로 자동으로 만듭니다.
+
+1. 영문과 숫자로 16자 이상의 새 비밀번호를 정해 비밀번호 관리 앱에 적어 둡니다. 한글 입력 상태에서 치면 다른 비밀번호가 됩니다.
+2. `secrets.h`의 `MQTT_PASSWORD`를 새 비밀번호로 바꿉니다. Wi-Fi 정보는 그대로 둡니다.
+
+   ```c
+   #define MQTT_PASSWORD       "group2 비밀번호"
+   ```
+
+3. 아래 명령으로 계정을 추가합니다. 비밀번호는 `secrets.h`에서 따옴표 없이 복사해 붙여 넣습니다. `-c`는 기존 계정을 모두 지우므로 붙이지 않습니다.
+
+```powershell
+& "D:\Mosquitto\mosquitto_passwd.exe" D:\Mosquitto\passwd group2
+```
+
+4. Mosquitto를 다시 시작합니다.
+
+`secrets.h`에는 지금 올릴 보드의 비밀번호 하나만 들어갑니다. **`GROUP_NO`와 `MQTT_PASSWORD`는 항상 함께 바꿉니다.** 예전 보드에 다시 올릴 때도 그 보드의 번호와 비밀번호로 되돌립니다. 둘이 맞지 않으면 모니터에 `not authorized`가 나옵니다.
+
 빌드해서 새 보드에 올린 뒤, PC마다 **A**를 진행합니다.
 
 ### 20대 배치
@@ -143,7 +164,7 @@ ESP32 GND와 PC GND는 서로 연결하지 않습니다.
 VS Code에서 `esp32Controller/esp32Controller` 폴더를 열고 ESP-IDF 확장을 사용합니다.
 
 1. 폴더를 옮긴 뒤 처음 빌드한다면 **Full Clean**을 먼저 실행합니다. 예전 경로가 남아 있으면 빌드가 실패합니다.
-2. `main/secrets.h`(Wi-Fi 정보)와 `BROKER_URI`(서버 PC의 IP)를 확인합니다.
+2. `main/secrets.h`(Wi-Fi 정보와 MQTT 비밀번호)와 `BROKER_URI`(서버 PC의 IP)를 확인합니다.
 3. ESP32를 USB로 연결하고 포트를 고릅니다.
 4. **Build → Flash → Monitor** 순서로 실행합니다.
 5. 모니터에 `MQTT Connected!`와 `Subscribed to pc/group…/cmd` 4줄이 나오면 정상입니다.
@@ -167,7 +188,7 @@ ESP32가 보내는 값을 직접 볼 수 있습니다.
 | 다른 PC가 켜지거나 꺼짐 | **즉시 ESP32 전원을 끄고** `GROUP_NO`와 배선 확인 |
 | 버튼을 연달아 눌렀는데 한 번만 동작 | 정상. 상태가 안 바뀌면 3초 동안 다시 누르지 않음 (강제 종료는 예외) |
 | ESP32가 연결과 끊김을 반복 | 다른 보드와 `GROUP_NO`가 겹치는지 |
-| ESP32가 MQTT에 연결 못 함 | `BROKER_URI`의 IP, Mosquitto 실행 여부, 방화벽의 1883 포트 |
+| ESP32가 MQTT에 연결 못 함 | `BROKER_URI`의 IP, Mosquitto 실행 여부, 방화벽의 1883 포트, `secrets.h`의 `MQTT_PASSWORD` |
 | Spring Boot가 시작 안 됨 | Mosquitto와 MySQL이 먼저 켜져 있는지 |
 
 ESP32가 꺼져 있어도 화면에는 마지막 상태가 그대로 남습니다.

@@ -1,0 +1,10 @@
+# 계정마다 쓸 수 있는 토픽. 적용 방법은 docs/SYSTEM.md에 있다.
+
+# Spring Boot 서버
+user server
+topic readwrite pc/#
+
+# ESP32 보드: 계정 이름이 group1이면 pc/group1/ 아래만 쓸 수 있다.
+pattern read pc/%u/+/cmd
+pattern write pc/%u/+/status
+pattern write pc/%u/bridge/rssi
